@@ -32,7 +32,9 @@ Fixes found in a review of 1.0, each with a test in `test/hardening.test.js`.
   `.env` reader understands `export` and inline comments.
 - **New:** `WA_MARK_READ=true` marks each inbound message as read and shows the typing indicator while the reply goes
   out, and `client.markRead(id, { typing: true })` does the same from code.
-- 66 tests, still zero dependencies. CI runs on Node 20, 22 and 24.
+- **CI never ran:** a `run:` line in `.github/workflows/ci.yml` held `": "` unquoted, so GitHub rejected the whole
+  workflow file and every push showed a failed run with no jobs. Fixed, and CI now runs on Node 20, 22 and 24.
+- 66 tests, still zero dependencies.
 
 ## 1.0
 

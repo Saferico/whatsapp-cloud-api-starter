@@ -34,6 +34,9 @@ jobs:
           curl -fsS -X POST http://127.0.0.1:3000/mock/inbound -H 'content-type: application/json' -d '{"text":"hi"}' | grep -q '"ok":true'
           curl -fsS http://127.0.0.1:3000/mock/state | grep -q '"rule":"greeting"'
       - name: The send CLI prints the Graph payload
-        run: npm run send -- --to 15550100001 --text "hello" --mock | grep -q '"messaging_product": "whatsapp"'
+        run: |
+          npm run send -- --to 15550100001 --text "hello" --mock | grep -q '"messaging_product": "whatsapp"'
       - name: Architecture and the README diagram are current
-        run: npm run architecture && git diff --exit-code docs/ARCHITECTURE.md README.md README.ar.md README.zh-CN.md README.es.md README.ja.md README.ko.md README.pt-BR.md
+        run: |
+          npm run architecture
+          git diff --exit-code docs/ARCHITECTURE.md README.md README.ar.md README.zh-CN.md README.es.md README.ja.md README.ko.md README.pt-BR.md
