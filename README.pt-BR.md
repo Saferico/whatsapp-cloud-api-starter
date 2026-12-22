@@ -1,0 +1,180 @@
+# WhatsApp Cloud API starter
+
+[English](README.md) · [العربية](README.ar.md) · [中文](README.zh-CN.md) · [Español](README.es.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **Português (BR)**
+
+**Um bot de WhatsApp Cloud API que você vê funcionando em um minuto: webhook, verificação de assinatura, chamada de envio, um template e regras em um arquivo JSON.**
+
+[![version](https://img.shields.io/badge/version-1.0.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.0.0)
+![license](https://img.shields.io/badge/license-MIT-2ea44f)
+![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
+![tests](https://img.shields.io/badge/tests-50%20passing-2ea44f)
+![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
+![rules](https://img.shields.io/badge/rules-7-2ea44f)
+
+![O inspetor: três mensagens digitadas, cada uma chegando como webhook assinado, casando com uma regra, e a resposta aparecendo como o corpo que a chamada ao Graph recebeu](docs/hero.gif)
+
+[▶ demo.mp4](docs/demo.mp4) · 23,0 s · 1280x800 · H.264 · sem áudio
+[⚖ Comparação com as alternativas](docs/COMPARISON.md)
+
+*Gravado com o app realmente rodando: `npm run mock` e mensagens digitadas no inspetor. Os dois painéis de terminal do vídeo são a saída real de `npm run mock` e `npm test`.*
+
+## Por que isto existe
+
+A documentação da Cloud API é completa, e ainda assim a primeira hora com ela costuma seguir o mesmo caminho: você precisa de uma URL HTTPS pública antes mesmo de ver o handshake do webhook, a verificação de assinatura é fácil de escrever de um jeito que nunca confere e ninguém percebe, e a diferença entre mensagem de texto e template só fica real quando a Meta recusa seu primeiro envio fora da janela de 24 horas.
+
+Este starter coloca essas quatro coisas em um processo que você lê de ponta a ponta: o handshake, a verificação de assinatura sobre os bytes crus, uma chamada de envio e um template. Ele também roda sem nenhum app da Meta, contra um simulador local da Graph API, para você ver o ciclo inteiro antes de criar um app, um portfólio empresarial ou um número.
+
+## Instalação
+
+```bash
+git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whatsapp-cloud-api-starter && npm run mock
+```
+
+Abra <http://127.0.0.1:3000> e digite uma mensagem. Node 20 ou mais novo, sem passo de `npm install`, sem dependência para baixar: o servidor, a verificação de assinatura, o motor de regras e os testes usam só a biblioteca padrão do Node.
+
+## Como é
+
+| Captura | O que mostra |
+| --- | --- |
+| <img src="docs/screenshot-inspector.png" width="460" alt="O inspetor com a conversa e o registro de eventos ao lado"> | **O inspetor.** `npm run mock` e digite como o cliente. Cada mensagem chega como webhook assinado, a regra que casou aparece nomeada na linha, e a resposta no chat é o corpo que a chamada ao Graph recebeu de fato. A última linha é um webhook real sem assinatura, recusado pela verificação. |
+| <img src="docs/screenshot-template.png" width="300" alt="O registro no envio do template, com seu payload JSON"> | **Um template, de ponta a ponta.** "order status" casa com a regra de template, e o payload que o app enviou é `order_update` em `en_US` com seus três parâmetros de corpo preenchidos pela mensagem e pela regra. |
+| <img src="docs/screenshot-tests.png" width="460" alt="O fim da execução dos testes: 50 passando"> | **Os testes.** `npm test`: 50 testes sobre o handshake, a assinatura, o analisador, as regras, o cliente do Graph, o simulador e o caminho completo do webhook à resposta. Este é o fim de uma execução real. |
+| <img src="docs/screenshot-send.png" width="420" alt="Um terminal com npm run send e o payload exato do Graph"> | **A chamada de envio.** `npm run send` no modo simulado imprime a requisição exata que o app enviaria à Meta e depois o id que a API respondeu. Nada é enviado a lugar nenhum. |
+
+## O que tem dentro
+
+| | O que | Detalhe |
+| --- | --- | --- |
+| 🔌 | **As duas metades do webhook** | `GET /webhook` responde ao handshake de verify-token com o challenge; `POST /webhook` verifica `X-Hub-Signature-256` como HMAC do corpo cru, comparado em tempo constante. |
+| ✍️ | **Uma chamada de envio** | `POST /api/send` e `npm run send` para texto livre, com a janela de 24 horas explicada onde importa. |
+| 📨 | **Um exemplo de template** | `order_update` com três parâmetros de corpo: como resposta de regra, por `POST /api/send-template` e por `npm run send-template`. |
+| 🧠 | **Regras em um arquivo JSON** | `config/rules.json`: 7 regras, a primeira que casa vence, `contains_any`, `equals_any`, `starts_with`, `regex` e `always`, filtradas por tipo de mensagem, com marcadores como `{{first_name}}`. Um arquivo quebrado é recusado com o nome da regra e o motivo. |
+| 🧪 | **Um simulador local da Graph API** | `src/mock-graph.js` responde a `POST /{version}/{phone-number-id}/messages` como a Meta, então todo o caminho de envio roda sem app da Meta, sem token e sem número de telefone. |
+| 🖥️ | **Um inspetor** | Uma página de desenvolvimento que lê o registro de eventos do próprio app: webhook recebido, regra que casou, chamada ao Graph e seu payload. |
+| 🔁 | **Seguro contra reenvio** | A Meta reenvia webhooks; um id de mensagem é respondido uma vez e lembrado por dez minutos (`WA_DEDUPE_TTL`). |
+| 🔒 | **Segredos fora dos logs** | O token de acesso é mascarado em todo lugar onde é impresso, nunca vai para o registro de eventos, e `ADMIN_TOKEN` pode trancar os dois endpoints de envio. |
+| 🧾 | **Erros acionáveis** | Um envio que falha lança um `GraphError` que mantém o status HTTP, o `code`, o `error_subcode` e o `fbtrace_id` da Meta. |
+| ⚙️ | **Sem dependências** | `node:http`, `node:crypto`, `node:test`. O `package.json` tem `dependencies` e `devDependencies` vazios. |
+
+## Números medidos
+
+Cada número abaixo foi medido nesta árvore, na máquina indicada sob a tabela. `npm run bench` mede os três primeiros de novo.
+
+| O que | Número | Como foi medido |
+| --- | --- | --- |
+| Suíte de testes | **50 testes, 0,57 s** | `npm test`, o tempo do próprio executor de testes do Node |
+| Início a frio até o primeiro `200` | **96,5 ms** (mediana de 5) | `node src/server.js --mock` em um processo novo, consultando `/health` a cada 2 ms; as cinco execuções foram 114,3, 100,2, 94,9, 93,7 e 96,5 ms |
+| Do webhook à resposta enviada | **2,4 ms** (mediana de 20) | um `POST /webhook` assinado em localhost, medido até a resposta voltar, com a resposta passando pelo simulador do Graph |
+| Casamento de regras | **4,8 µs por mensagem** | `matchRule` sobre as 7 regras incluídas, 1.000 mensagens, uma passada |
+| Regras | **7** | contadas em `config/rules.json` |
+| Idiomas | **7** arquivos README, e regras que casam com texto em árabe e inglês | os arquivos deste repositório |
+| Código | **1.362 linhas** em `src/` (JS e a página do inspetor), 665 de testes | `cat src/*.js src/*.html \| wc -l` e `cat test/*.js \| wc -l` |
+| Dependências em execução | **0** | o `package.json` não tem `dependencies` nem `devDependencies`; não há passo de instalação |
+
+Máquina: uma vCPU Intel Xeon Platinum 8375C, 1 GB de RAM, Linux 7.3.4, Node 22.24.0. Os números de latência são de localhost contra o simulador: na internet, a ida e volta até a Meta os supera em duas ou três ordens de grandeza.
+
+## Como funciona
+
+O diagrama é gerado a partir da árvore de módulos por `docs/gen-architecture.mjs`: os nós são os arquivos deste repositório e as setas são os imports que existem de verdade entre eles. Um teste falha quando ele fica velho. O mesmo grafo, com o número de linhas por módulo, está em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+Em palavras: a Meta faz POST em `/webhook`, `src/webhook.js` confere a assinatura sobre os bytes crus e analisa o payload, `src/app.js` pergunta a `src/rules.js` pela primeira regra que casa, e `src/whatsapp.js` envia a resposta para a Graph API, ou para `src/mock-graph.js` no modo simulado. `src/inspector.html` só lê o registro de eventos que `src/app.js` escreve.
+
+<!-- architecture:start -->
+```mermaid
+flowchart TD
+  subgraph src["src"]
+    src_app_js["app.js"]
+    src_config_js["config.js"]
+    src_env_js["env.js"]
+    src_inspector_html["inspector.html"]
+    src_inspector_js["inspector.js"]
+    src_mock_graph_js["mock-graph.js"]
+    src_rules_js["rules.js"]
+    src_server_js["server.js"]
+    src_webhook_js["webhook.js"]
+    src_whatsapp_js["whatsapp.js"]
+  end
+  subgraph scripts["scripts"]
+    scripts_bench_mjs["bench.mjs"]
+    scripts_send_template_mjs["send-template.mjs"]
+    scripts_send_mjs["send.mjs"]
+  end
+  src_app_js --> src_inspector_js
+  src_app_js --> src_mock_graph_js
+  src_app_js --> src_rules_js
+  src_app_js --> src_webhook_js
+  src_app_js --> src_whatsapp_js
+  src_config_js --> src_env_js
+  src_server_js --> src_app_js
+  src_server_js --> src_config_js
+  src_server_js --> src_env_js
+  scripts_bench_mjs --> src_app_js
+  scripts_bench_mjs --> src_config_js
+  scripts_bench_mjs --> src_rules_js
+  scripts_bench_mjs --> src_webhook_js
+  scripts_send_template_mjs --> src_config_js
+  scripts_send_template_mjs --> src_env_js
+  scripts_send_template_mjs --> src_mock_graph_js
+  scripts_send_template_mjs --> src_whatsapp_js
+  scripts_send_mjs --> src_config_js
+  scripts_send_mjs --> src_env_js
+  scripts_send_mjs --> src_mock_graph_js
+  scripts_send_mjs --> src_whatsapp_js
+```
+<!-- architecture:end -->
+
+Três regras sustentam o desenho:
+
+1. **A assinatura é conferida nos bytes, não em um objeto já analisado.** `verifySignature` roda antes do `JSON.parse`, porque re-serializar o corpo muda o HMAC e a verificação nunca casaria em produção.
+2. **O simulador é um transporte, não um desvio no código.** No modo simulado o app fala com um servidor HTTP local de verdade que responde como a Graph API, então o caminho de envio é o mesmo código nos dois modos.
+3. **As regras são dados.** `config/rules.json` é validado na inicialização com um erro nomeado para cada falha, e uma regra só pode responder com texto ou template. Nada no arquivo é executado.
+
+## Ir para produção
+
+1. Crie um app da Meta com o produto WhatsApp e copie o **Phone number ID**, o **token temporário** e o **App secret** para o `.env` (veja `.env.example`), com `WA_MODE=live`.
+2. Coloque o servidor atrás de uma URL HTTPS pública. A Meta só chama HTTPS, e chama exatamente o caminho que você digitar.
+3. Na configuração de WhatsApp do app, defina a URL de callback como `https://seu-host/webhook` e o verify token igual a `WA_VERIFY_TOKEN`. A Meta chama `GET /webhook` na hora e o app responde com o challenge.
+4. Assine o campo `messages` e mande uma mensagem para o número de teste. A resposta volta pela Graph API.
+
+Fora da janela de atendimento de 24 horas a Meta recusa texto livre. É para isso que existe a regra de template: um template precisa ser aprovado no WhatsApp Manager primeiro, e o `order_update` aqui é um exemplo da forma, não um template que exista na sua conta.
+
+## O que isto não é
+
+- **Não é uma plataforma de bots.** Um processo, um número, um arquivo de regras. Sem roteamento multi-inquilino, sem banco de dados, sem interface de administração além do inspetor de desenvolvimento.
+- **Não é um gerenciador de templates.** Envia templates; não cria nem submete para aprovação.
+- **Não é um pipeline de mídia.** Fotos e mensagens de voz são respondidas por uma regra; nada é baixado, guardado ou transcrito.
+- **Não é persistente.** O registro de eventos e a memória de duplicados ficam na RAM e somem ao reiniciar.
+- **Não é uma ferramenta de conformidade.** Registros de opt-in, a janela de 24 horas e as regras comerciais da Meta são sua responsabilidade; o app explica onde se aplicam mas não pode impô-las por você.
+- **Não é a Graph API.** Cobre texto, um formato de template e confirmações de leitura. Listas interativas, botões, flows, catálogos e upload de mídia não estão implementados.
+
+## Roteiro
+
+Nada abaixo é dado como feito.
+
+- [ ] Mídia: baixar uma imagem ou mensagem de voz recebida e enviar uma de volta
+- [ ] Respostas interativas: botões e listas, recebendo e enviando
+- [ ] Um segundo formato de template com parâmetro de cabeçalho e botão de URL
+- [ ] Armazenamento SQLite opcional para o registro de eventos e a memória de duplicados
+- [ ] Um caminho `docker compose up` que termina TLS na frente do app
+- [ ] Regras que leem de um pequeno menu de respostas em vez de só casar texto
+
+Um guia mais longo, com exemplo trabalhado, perguntas frequentes e solução de problemas, está em [docs/GUIDE.md](docs/GUIDE.md).
+
+## Contribuindo
+
+```bash
+npm test          # 50 testes, meio segundo
+npm run mock      # o app e o inspetor em http://127.0.0.1:3000
+npm run bench     # medir de novo os números deste arquivo
+```
+
+A suíte é o contrato. Se mudar a forma de uma regra, adicione o teste dela ao lado dos outros; se mudar um número deste arquivo, meça de novo no mesmo pull request. Regras da casa: zero dependências em execução, uma funcionalidade por pull request, e a verificação de assinatura fica sobre o corpo cru. Veja [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Comunidade
+
+- **Issues** é o lugar para relatar um bug, perguntar ou propor uma funcionalidade. Não há Discord, sala de chat nem lista de e-mail: este projeto não reivindica uma comunidade que não tem.
+- **Segurança:** se encontrar um jeito de fazer o app fazer o que não deveria, abra uma issue descrevendo o impacto sem um exploit funcional, e um canal privado será combinado.
+
+## Licença
+
+MIT. Veja [LICENSE](LICENSE).

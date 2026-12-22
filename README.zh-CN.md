@@ -1,0 +1,180 @@
+# WhatsApp Cloud API starter
+
+[English](README.md) · [العربية](README.ar.md) · **中文** · [Español](README.es.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Português (BR)](README.pt-BR.md)
+
+**一分钟就能看到它跑起来的 WhatsApp Cloud API 机器人：webhook、签名校验、发送调用、一个模板，以及写在 JSON 文件里的规则。**
+
+[![version](https://img.shields.io/badge/version-1.0.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.0.0)
+![license](https://img.shields.io/badge/license-MIT-2ea44f)
+![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
+![tests](https://img.shields.io/badge/tests-50%20passing-2ea44f)
+![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
+![rules](https://img.shields.io/badge/rules-7-2ea44f)
+
+![检查面板：输入三条消息，每条都以签名 webhook 的形式到达、命中一条规则，回复就是 Graph 调用实际收到的请求体](docs/hero.gif)
+
+[▶ demo.mp4](docs/demo.mp4) · 23.0 秒 · 1280x800 · H.264 · 无声音
+[⚖ 与其他方案的比较](docs/COMPARISON.md)
+
+*从真正运行的应用录制：`npm run mock`，然后在检查面板里输入消息。视频中的两块终端画面是 `npm run mock` 与 `npm test` 的真实输出。*
+
+## 为什么有这个项目
+
+Cloud API 的文档是完整的，但大多数人用它度过的第一个小时都差不多：你得先有一个公网 HTTPS 地址才能看到 webhook 握手；签名校验很容易写成永远对不上的样子；而"文本消息"和"模板"的区别，只有在你第一次在 24 小时窗口之外发送被 Meta 拒绝时才变得具体。
+
+这个 starter 把这四件事放进一个可以从头读到尾的进程里：握手、对原始字节的签名校验、一次发送调用、一个模板。它还能完全不需要 Meta 应用运行——对着本地模拟的 Graph API 跑，让你在创建应用、商业账户或号码之前就看到完整回路。
+
+## 安装
+
+```bash
+git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whatsapp-cloud-api-starter && npm run mock
+```
+
+打开 <http://127.0.0.1:3000> 并输入一条消息。需要 Node 20 或更新版本，没有 `npm install` 步骤，也没有依赖要下载：服务器、签名校验、规则引擎和测试都只用 Node 标准库。
+
+## 它看起来是什么样
+
+| 截图 | 展示了什么 |
+| --- | --- |
+| <img src="docs/screenshot-inspector.png" width="460" alt="检查面板，左侧会话、右侧事件日志"> | **检查面板。** 运行 `npm run mock`，然后以客户身份输入。每条消息都以签名 webhook 到达，命中的规则写在那一行上，聊天里显示的回复就是 Graph 调用实际收到的请求体。最后一行是一个真实的未签名 webhook，被签名校验拒绝。 |
+| <img src="docs/screenshot-template.png" width="300" alt="模板发送时的事件日志与 JSON 请求体"> | **一个模板，从头到尾。** "order status" 命中模板规则，应用发出的请求体是 `order_update`、语言 `en_US`，三个正文参数由消息和规则填入。 |
+| <img src="docs/screenshot-tests.png" width="460" alt="测试运行结尾：50 个通过"> | **测试。** `npm test`：50 个测试，覆盖握手、签名、解析器、规则、Graph 客户端、本地模拟，以及从 webhook 到回复的完整路径。这是真实运行的结尾。 |
+| <img src="docs/screenshot-send.png" width="420" alt="终端里 npm run send 与精确的 Graph 请求体"> | **发送调用。** 模拟模式下 `npm run send` 打印应用将要发给 Meta 的精确请求，然后打印 API 返回的 id。没有发往任何地方。 |
+
+## 里面有什么
+
+| | 内容 | 细节 |
+| --- | --- | --- |
+| 🔌 | **webhook 的两半** | `GET /webhook` 用 challenge 回应 Meta 的 verify-token 握手；`POST /webhook` 以原始请求体的 HMAC 校验 `X-Hub-Signature-256`，常量时间比较。 |
+| ✍️ | **一次发送调用** | `POST /api/send` 与 `npm run send` 发送自由文本，并在相关处说明 24 小时窗口。 |
+| 📨 | **一个模板示例** | `order_update` 带三个正文参数：作为规则回复、通过 `POST /api/send-template`、以及 `npm run send-template`。 |
+| 🧠 | **JSON 文件里的规则** | `config/rules.json`：7 条规则，先匹配者胜，支持 `contains_any`、`equals_any`、`starts_with`、`regex`、`always`，按消息类型过滤，支持 `{{first_name}}` 这类占位符。写错的文件会被拒绝，并给出规则名与原因。 |
+| 🧪 | **本地模拟的 Graph API** | `src/mock-graph.js` 像 Meta 一样回应 `POST /{version}/{phone-number-id}/messages`，所以整条发送路径不需要 Meta 应用、令牌或电话号码。 |
+| 🖥️ | **检查面板** | 一个开发页面，读取应用自己的事件日志：进来的 webhook、命中的规则、发出的 Graph 调用，以及请求体。 |
+| 🔁 | **对重试安全** | Meta 会重发 webhook；同一个消息 id 只回答一次，并记住十分钟（`WA_DEDUPE_TTL`）。 |
+| 🔒 | **密钥不进日志** | 访问令牌在每一处打印时都被掩码，不写入事件日志；设置 `ADMIN_TOKEN` 后两个发送端点需要令牌。 |
+| 🧾 | **可据以行动的报错** | 发送失败抛出 `GraphError`，保留 HTTP 状态、Meta 的 `code`、`error_subcode` 与 `fbtrace_id`。 |
+| ⚙️ | **零依赖** | `node:http`、`node:crypto`、`node:test`。`package.json` 的 `dependencies` 与 `devDependencies` 都是空的。 |
+
+## 实测数字
+
+下面每个数字都在本仓库代码上、表格下方注明的机器上测得。`npm run bench` 会重新测前三个。
+
+| 项目 | 数字 | 测量方法 |
+| --- | --- | --- |
+| 测试套件 | **50 个测试，0.57 秒** | `npm test`，Node 测试运行器自己的计时 |
+| 冷启动到第一个 `200` | **96.5 毫秒**（5 次中位数） | 新进程中运行 `node src/server.js --mock`，每 2 毫秒请求 `/health`；五次为 114.3、100.2、94.9、93.7、96.5 |
+| 从收到 webhook 到发出回复 | **2.4 毫秒**（20 次中位数） | 在 localhost 上发一个签名的 `POST /webhook`，计时到响应返回，回复经本地模拟 Graph 发出 |
+| 规则匹配 | **每条约 4.8 微秒** | 对 7 条规则运行 `matchRule`，1000 条消息，一遍 |
+| 规则数 | **7** | 由 `config/rules.json` 数出 |
+| 语言 | **7 份 README**，规则可匹配阿拉伯文与英文文本 | 本仓库中的文件 |
+| 代码量 | **1362 行** `src/`（JS 与检查页面），665 行测试 | `cat src/*.js src/*.html \| wc -l` 与 `cat test/*.js \| wc -l` |
+| 运行时依赖 | **0** | `package.json` 无 `dependencies` 也无 `devDependencies`；没有安装步骤 |
+
+机器：单核 Intel Xeon Platinum 8375C，1 GB 内存，Linux 7.3.4，Node 22.24.0。延迟是对本地模拟测的 localhost 数字：走公网时，到 Meta 的往返会把它压过两三个数量级。
+
+## 它怎么工作
+
+下图由 `docs/gen-architecture.mjs` 从模块树生成：节点是本仓库中的文件，箭头是它们之间真实存在的 import。文件过期时测试会失败。同一张图连同每个模块的行数在 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+
+用文字说：Meta 把消息 POST 到 `/webhook`，`src/webhook.js` 在原始字节上校验签名并解析请求体，`src/app.js` 向 `src/rules.js` 询问第一条匹配的规则，`src/whatsapp.js` 把回复发到 Graph API；模拟模式下则发到 `src/mock-graph.js`。`src/inspector.html` 只读取 `src/app.js` 写出的事件日志。
+
+<!-- architecture:start -->
+```mermaid
+flowchart TD
+  subgraph src["src"]
+    src_app_js["app.js"]
+    src_config_js["config.js"]
+    src_env_js["env.js"]
+    src_inspector_html["inspector.html"]
+    src_inspector_js["inspector.js"]
+    src_mock_graph_js["mock-graph.js"]
+    src_rules_js["rules.js"]
+    src_server_js["server.js"]
+    src_webhook_js["webhook.js"]
+    src_whatsapp_js["whatsapp.js"]
+  end
+  subgraph scripts["scripts"]
+    scripts_bench_mjs["bench.mjs"]
+    scripts_send_template_mjs["send-template.mjs"]
+    scripts_send_mjs["send.mjs"]
+  end
+  src_app_js --> src_inspector_js
+  src_app_js --> src_mock_graph_js
+  src_app_js --> src_rules_js
+  src_app_js --> src_webhook_js
+  src_app_js --> src_whatsapp_js
+  src_config_js --> src_env_js
+  src_server_js --> src_app_js
+  src_server_js --> src_config_js
+  src_server_js --> src_env_js
+  scripts_bench_mjs --> src_app_js
+  scripts_bench_mjs --> src_config_js
+  scripts_bench_mjs --> src_rules_js
+  scripts_bench_mjs --> src_webhook_js
+  scripts_send_template_mjs --> src_config_js
+  scripts_send_template_mjs --> src_env_js
+  scripts_send_template_mjs --> src_mock_graph_js
+  scripts_send_template_mjs --> src_whatsapp_js
+  scripts_send_mjs --> src_config_js
+  scripts_send_mjs --> src_env_js
+  scripts_send_mjs --> src_mock_graph_js
+  scripts_send_mjs --> src_whatsapp_js
+```
+<!-- architecture:end -->
+
+三条规则支撑整个设计：
+
+1. **签名校验针对字节，而不是解析后的对象。** `verifySignature` 在 `JSON.parse` 之前运行，因为重新序列化请求体会改变 HMAC，在生产环境里将永远对不上。
+2. **本地模拟是一种传输，不是代码里的分支。** 模拟模式下应用对一个真实的本地 HTTP 服务器发请求，它像 Graph API 一样回应，所以两种模式下的发送路径是同一份代码。
+3. **规则是数据。** `config/rules.json` 在启动时校验，每个错误都有具名提示；一条规则只能用文本或模板回复。文件里没有任何可执行的东西。
+
+## 上线
+
+1. 创建一个带 WhatsApp 产品的 Meta 应用，把 **Phone number ID**、**临时访问令牌** 与 **App secret** 填进 `.env`（见 `.env.example`），并设 `WA_MODE=live`。
+2. 把服务器放在公网 HTTPS 地址后面。Meta 只调用 HTTPS，并且调用你写的确切路径。
+3. 在应用的 WhatsApp 配置里，回调地址填 `https://your-host/webhook`，verify token 与 `WA_VERIFY_TOKEN` 完全一致。Meta 会立即调用 `GET /webhook`，应用用 challenge 回应。
+4. 订阅 `messages` 字段，然后给测试号码发一条消息。回复会通过 Graph API 回来。
+
+在 24 小时客服窗口之外，Meta 会拒绝自由文本。模板规则就是为此存在：模板必须先 WhatsApp Manager 里审核通过，这里的 `order_update` 只是形状示例，不是你账户上存在的模板。
+
+## 这个项目不是什么
+
+- **不是机器人平台。** 一个进程、一个号码、一个规则文件。没有多租户路由，没有数据库，除开发用检查面板外没有管理界面。
+- **不是模板管理器。** 它发送模板，不创建也不提交审核。
+- **不是媒体管线。** 图片和语音由一条规则回应；不下载、不存储、不转写。
+- **不持久化。** 事件日志与去重记忆都在内存里，重启即消失。
+- **不是合规工具。** 用户同意记录、24 小时窗口与 Meta 的商业规则是你的责任；应用会说明它们在哪里适用，但无法替你执行。
+- **不是 Graph API 本身。** 它覆盖文本、一种模板形状和已读回执。交互列表、按钮、flows、商品目录和媒体上传都没有实现。
+
+## 路线图
+
+以下都没有被声称已完成。
+
+- [ ] 媒体：下载收到的图片或语音，并上传回发一条
+- [ ] 交互回复：按钮与列表，收与发
+- [ ] 第二种模板形状：带 header 参数与 URL 按钮
+- [ ] 可选的 SQLite 存储，用于事件日志与去重记忆
+- [ ] 一条 `docker compose up` 路径，在应用前面终止 TLS
+- [ ] 规则可以从一个小回复菜单读取，而不只是匹配文本
+
+更长的指南——快速上手、完整示例、常见问题与排错——在 [docs/GUIDE.md](docs/GUIDE.md)。
+
+## 参与
+
+```bash
+npm test          # 50 个测试，约半秒
+npm run mock      # 应用与检查面板在 http://127.0.0.1:3000
+npm run bench     # 重新测本文件里的数字
+```
+
+测试套件就是约定。改规则形状就在旁边加测试；改本文件里的数字就在同一个 PR 里重测。项目规则：运行时零依赖、一个 PR 一个特性、签名校验必须针对原始请求体。见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+## 社区
+
+- **Issues** 是报告问题、提问和提需求的地方。没有 Discord、没有聊天室、没有邮件列表：这个项目不声称拥有它没有的社区。
+- **安全：** 如果你找到让应用做不该做的事的方法，请开一个 issue 描述影响但不要附可用漏洞，我们会安排私下渠道。
+
+## 许可证
+
+MIT。见 [LICENSE](LICENSE)。

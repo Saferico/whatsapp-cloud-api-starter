@@ -1,0 +1,20 @@
+{
+  "name": "whatsapp-cloud-api-starter",
+  "version": "1.0.0",
+  "description": "A WhatsApp Cloud API starter: webhook with the verify-token handshake and signature checks, a send call, a template example, a rules file, and a local mock so it runs without a Meta app.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/server.js",
+    "mock": "node src/server.js --mock",
+    "test": "node --test",
+    "send": "node scripts/send.mjs",
+    "send-template": "node scripts/send-template.mjs",
+    "architecture": "node docs/gen-architecture.mjs",
+    "bench": "node scripts/bench.mjs"
+  },
+  "keywords": ["whatsapp", "cloud-api", "webhook", "bot", "starter"],
+  "license": "MIT",
+  "dependencies": {},
+  "devDependencies": {}
+}

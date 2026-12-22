@@ -1,0 +1,180 @@
+# WhatsApp Cloud API starter
+
+[English](README.md) · [العربية](README.ar.md) · [中文](README.zh-CN.md) · [Español](README.es.md) · [日本語](README.ja.md) · **한국어** · [Português (BR)](README.pt-BR.md)
+
+**1분 안에 동작하는 모습을 볼 수 있는 WhatsApp Cloud API 봇: webhook, 서명 검증, 전송 호출, 템플릿 하나, 그리고 JSON 파일에 적은 규칙.**
+
+[![version](https://img.shields.io/badge/version-1.0.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.0.0)
+![license](https://img.shields.io/badge/license-MIT-2ea44f)
+![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
+![tests](https://img.shields.io/badge/tests-50%20passing-2ea44f)
+![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
+![rules](https://img.shields.io/badge/rules-7-2ea44f)
+
+![인스펙터: 메시지 세 개를 입력하면 각각 서명된 webhook으로 도착하고, 규칙과 일치하며, 답장이 Graph 호출이 실제로 받은 본문으로 나타난다](docs/hero.gif)
+
+[▶ demo.mp4](docs/demo.mp4) · 23.0초 · 1280x800 · H.264 · 무음
+[⚖ 다른 선택지와 비교](docs/COMPARISON.md)
+
+*실제로 동작하는 앱에서 녹화했습니다: `npm run mock`, 그리고 인스펙터에서 입력한 메시지. 영상 속 두 터미널 화면은 `npm run mock`과 `npm test`의 실제 출력입니다.*
+
+## 왜 만들었나
+
+Cloud API 문서는 완전합니다. 그런데도 대부분의 사람이 보내는 첫 한 시간은 비슷합니다. webhook 핸드셰이크를 보려면 먼저 공개 HTTPS URL이 필요하고, 서명 검증은 아무리 해도 절대 일치하지 않는 방식으로 쓰기 쉬우며 그 사실을 알아채기 어렵습니다. 텍스트 메시지와 템플릿의 차이는 24시간 창 밖에서 보낸 첫 메시지를 Meta가 거절할 때에야 현실이 됩니다.
+
+이 스타터는 그 네 가지를 처음부터 끝까지 읽을 수 있는 하나의 프로세스에 담았습니다. 핸드셰이크, 원본 바이트에 대한 서명 검증, 전송 호출, 템플릿 하나. 또한 Meta 앱이 전혀 없어도 동작합니다. Graph API의 로컬 모형을 상대로 돌아가므로 앱도, 비즈니스 포트폴리오도, 전화번호도 만들기 전에 전체 흐름을 볼 수 있습니다.
+
+## 설치
+
+```bash
+git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whatsapp-cloud-api-starter && npm run mock
+```
+
+<http://127.0.0.1:3000>을 열고 메시지를 입력하세요. Node 20 이상, `npm install` 단계도, 내려받을 의존성도 없습니다. 서버, 서명 검증, 규칙 엔진, 테스트 모두 Node 표준 라이브러리만 씁니다.
+
+## 어떻게 보이는가
+
+| 스크린샷 | 보여 주는 것 |
+| --- | --- |
+| <img src="docs/screenshot-inspector.png" width="460" alt="대화와 이벤트 로그가 나란히 있는 인스펙터"> | **인스펙터.** `npm run mock`을 실행하고 고객처럼 입력합니다. 각 메시지는 서명된 webhook으로 도착하고, 일치한 규칙이 그 줄에 표시되며, 채팅에 보이는 답장은 Graph 호출이 실제로 받은 본문입니다. 마지막 줄은 서명이 없는 실제 webhook이고 서명 검증에서 거절된 것입니다. |
+| <img src="docs/screenshot-template.png" width="300" alt="템플릿 전송 지점의 이벤트 로그와 JSON 페이로드"> | **템플릿을 처음부터 끝까지.** "order status"가 템플릿 규칙과 일치하고, 앱이 보낸 페이로드는 `en_US`의 `order_update`이며 본문 매개변수 세 개가 메시지와 규칙에서 채워집니다. |
+| <img src="docs/screenshot-tests.png" width="460" alt="테스트 실행 끝: 50개 통과"> | **테스트.** `npm test`: 핸드셰이크, 서명, 파서, 규칙, Graph 클라이언트, 모형, 그리고 webhook에서 답장까지의 전체 경로를 다루는 50개. 실제 실행의 마지막 화면입니다. |
+| <img src="docs/screenshot-send.png" width="420" alt="npm run send와 정확한 Graph 페이로드를 보여 주는 터미널"> | **전송 호출.** 모형 모드의 `npm run send`는 앱이 Meta로 보낼 정확한 요청과 API가 돌려준 id를 출력합니다. 어디로도 전송되지 않습니다. |
+
+## 무엇이 들어 있나
+
+| | 내용 | 세부 |
+| --- | --- | --- |
+| 🔌 | **webhook의 양쪽** | `GET /webhook`은 Meta의 verify-token 핸드셰이크에 challenge로 응답합니다. `POST /webhook`은 원본 본문의 HMAC으로 `X-Hub-Signature-256`을 검증하고 상수 시간에 비교합니다. |
+| ✍️ | **전송 호출** | 자유 형식 텍스트를 위한 `POST /api/send`와 `npm run send`. 24시간 창은 필요한 곳에서 설명합니다. |
+| 📨 | **템플릿 예제 하나** | 본문 매개변수 세 개를 가진 `order_update`: 규칙 답장으로, `POST /api/send-template`으로, 그리고 `npm run send-template`으로. |
+| 🧠 | **JSON 파일의 규칙** | `config/rules.json`: 규칙 7개, 먼저 일치하는 것이 이김, `contains_any`·`equals_any`·`starts_with`·`regex`·`always`, 메시지 유형으로 필터, `{{first_name}}` 형식 자리표시자. 잘못된 파일은 규칙 이름과 이유를 붙여 거절됩니다. |
+| 🧪 | **Graph API 로컬 모형** | `src/mock-graph.js`가 `POST /{version}/{phone-number-id}/messages`에 Meta와 같은 모양으로 응답하므로, 전송 경로 전체가 Meta 앱도 토큰도 전화번호도 없이 동작합니다. |
+| 🖥️ | **인스펙터** | 앱 자체의 이벤트 로그를 읽는 개발용 페이지: 들어온 webhook, 일치한 규칙, 나간 Graph 호출과 그 페이로드. |
+| 🔁 | **재시도에 안전** | Meta는 webhook을 다시 보냅니다. 메시지 id에는 한 번만 답하고 10분 동안 기억합니다(`WA_DEDUPE_TTL`). |
+| 🔒 | **비밀은 로그에 남기지 않음** | 액세스 토큰은 출력되는 모든 곳에서 가려지고 이벤트 로그에 저장되지 않습니다. `ADMIN_TOKEN`을 설정하면 두 전송 엔드포인트에 토큰이 필요합니다. |
+| 🧾 | **조치할 수 있는 오류** | 전송 실패는 `GraphError`를 던지고 HTTP 상태, Meta의 `code`, `error_subcode`, `fbtrace_id`를 보존합니다. |
+| ⚙️ | **의존성 없음** | `node:http`, `node:crypto`, `node:test`. `package.json`의 `dependencies`와 `devDependencies`는 비어 있습니다. |
+
+## 측정한 숫자
+
+아래 숫자는 모두 이 트리에서, 표 아래에 적은 장비에서 측정했습니다. `npm run bench`로 앞의 세 가지를 다시 잽니다.
+
+| 항목 | 숫자 | 측정 방법 |
+| --- | --- | --- |
+| 테스트 스위트 | **50개, 0.57초** | `npm test`, Node 테스트 러너 자체의 시간 |
+| 콜드 스타트부터 첫 `200`까지 | **96.5 ms** (5회 중앙값) | 새 프로세스에서 `node src/server.js --mock`을 띄우고 `/health`를 2 ms마다 조회. 5회는 114.3, 100.2, 94.9, 93.7, 96.5 ms |
+| webhook 수신부터 답장 전송까지 | **2.4 ms** (20회 중앙값) | localhost에서 서명된 `POST /webhook`을 보내고 응답이 돌아올 때까지 측정. 답장은 모형 Graph를 거칩니다 |
+| 규칙 일치 | **메시지당 4.8 µs** | 포함된 규칙 7개에 `matchRule`을 1000개 메시지로 한 번 실행 |
+| 규칙 수 | **7** | `config/rules.json`에서 센 값 |
+| 언어 | **README 7개**, 규칙은 아랍어와 영어 텍스트에 일치 | 이 저장소의 파일 |
+| 코드 | `src/` **1362줄**(JS와 인스펙터 페이지), 테스트 665줄 | `cat src/*.js src/*.html \| wc -l`, `cat test/*.js \| wc -l` |
+| 실행 시 의존성 | **0** | `package.json`에 `dependencies`도 `devDependencies`도 없고 설치 단계도 없음 |
+
+장비: Intel Xeon Platinum 8375C 1 vCPU, 1 GB RAM, Linux 7.3.4, Node 22.24.0. 지연 수치는 모형을 상대로 한 localhost 수치입니다. 인터넷에서는 Meta까지의 왕복이 두세 자릿수 더 큽니다.
+
+## 어떻게 동작하나
+
+아래 다이어그램은 `docs/gen-architecture.mjs`가 모듈 트리에서 생성합니다. 노드는 이 저장소의 파일이고 화살표는 실제로 존재하는 import입니다. 오래되면 테스트가 실패합니다. 같은 그래프와 모듈별 줄 수는 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)에 있습니다.
+
+말로 하면: Meta가 `/webhook`으로 POST하고, `src/webhook.js`가 원본 바이트에서 서명을 확인하고 페이로드를 해석하며, `src/app.js`가 `src/rules.js`에 처음 일치하는 규칙을 묻고, `src/whatsapp.js`가 답장을 Graph API로, 모형 모드에서는 `src/mock-graph.js`로 보냅니다. `src/inspector.html`은 `src/app.js`가 쓰는 이벤트 로그를 읽기만 합니다.
+
+<!-- architecture:start -->
+```mermaid
+flowchart TD
+  subgraph src["src"]
+    src_app_js["app.js"]
+    src_config_js["config.js"]
+    src_env_js["env.js"]
+    src_inspector_html["inspector.html"]
+    src_inspector_js["inspector.js"]
+    src_mock_graph_js["mock-graph.js"]
+    src_rules_js["rules.js"]
+    src_server_js["server.js"]
+    src_webhook_js["webhook.js"]
+    src_whatsapp_js["whatsapp.js"]
+  end
+  subgraph scripts["scripts"]
+    scripts_bench_mjs["bench.mjs"]
+    scripts_send_template_mjs["send-template.mjs"]
+    scripts_send_mjs["send.mjs"]
+  end
+  src_app_js --> src_inspector_js
+  src_app_js --> src_mock_graph_js
+  src_app_js --> src_rules_js
+  src_app_js --> src_webhook_js
+  src_app_js --> src_whatsapp_js
+  src_config_js --> src_env_js
+  src_server_js --> src_app_js
+  src_server_js --> src_config_js
+  src_server_js --> src_env_js
+  scripts_bench_mjs --> src_app_js
+  scripts_bench_mjs --> src_config_js
+  scripts_bench_mjs --> src_rules_js
+  scripts_bench_mjs --> src_webhook_js
+  scripts_send_template_mjs --> src_config_js
+  scripts_send_template_mjs --> src_env_js
+  scripts_send_template_mjs --> src_mock_graph_js
+  scripts_send_template_mjs --> src_whatsapp_js
+  scripts_send_mjs --> src_config_js
+  scripts_send_mjs --> src_env_js
+  scripts_send_mjs --> src_mock_graph_js
+  scripts_send_mjs --> src_whatsapp_js
+```
+<!-- architecture:end -->
+
+설계를 지탱하는 세 가지 원칙:
+
+1. **서명은 해석된 객체가 아니라 바이트에서 확인한다.** `verifySignature`는 `JSON.parse`보다 먼저 실행됩니다. 본문을 다시 직렬화하면 HMAC이 달라져 운영 환경에서는 절대 일치하지 않기 때문입니다.
+2. **모형은 분기가 아니라 전송 계층이다.** 모형 모드에서 앱은 Graph API처럼 응답하는 실제 로컬 HTTP 서버와 통신하므로, 전송 경로는 두 모드에서 같은 코드입니다.
+3. **규칙은 데이터다.** `config/rules.json`은 시작할 때 검증되고 오류마다 이름이 붙은 예외가 납니다. 규칙은 텍스트나 템플릿으로만 답할 수 있습니다. 파일에서 실행되는 것은 없습니다.
+
+## 운영으로
+
+1. WhatsApp 제품이 있는 Meta 앱을 만들고 **Phone number ID**, **임시 액세스 토큰**, **App secret**을 `.env`에 넣습니다(`.env.example` 참고). `WA_MODE=live`로 설정합니다.
+2. 서버를 공개 HTTPS URL 뒤에 둡니다. Meta는 HTTPS만 호출하고, 입력한 경로를 그대로 호출합니다.
+3. 앱의 WhatsApp 설정에서 콜백 URL을 `https://your-host/webhook`으로, verify token을 `WA_VERIFY_TOKEN`과 같은 문자열로 설정합니다. Meta가 곧바로 `GET /webhook`을 호출하고 앱이 challenge로 응답합니다.
+4. `messages` 필드를 구독하고 테스트 번호로 메시지를 보냅니다. 답장은 Graph API를 통해 돌아옵니다.
+
+24시간 고객 서비스 창 밖에서는 Meta가 자유 형식 텍스트를 거절합니다. 템플릿 규칙이 그 때문입니다. 템플릿은 먼저 WhatsApp Manager에서 승인되어야 하며, 여기서의 `order_update`는 모양의 예시이고 계정에 존재하는 템플릿이 아닙니다.
+
+## 이것이 아닌 것
+
+- **봇 플랫폼이 아니다.** 프로세스 하나, 번호 하나, 규칙 파일 하나. 멀티테넌트 라우팅도, 데이터베이스도, 개발용 인스펙터 외의 관리 화면도 없습니다.
+- **템플릿 관리자가 아니다.** 템플릿을 보내지만 만들거나 승인 요청하지 않습니다.
+- **미디어 파이프라인이 아니다.** 사진과 음성 메시지는 규칙으로 응답할 뿐 내려받거나 저장하거나 전사하지 않습니다.
+- **영속적이지 않다.** 이벤트 로그와 중복 기억은 메모리에 있고 재시작하면 사라집니다.
+- **컴플라이언스 도구가 아니다.** 옵트인 기록, 24시간 창, Meta의 상거래 규칙은 사용자의 책임입니다. 앱은 어디에 적용되는지 설명하지만 대신 강제할 수 없습니다.
+- **Graph API 자체가 아니다.** 텍스트, 템플릿 한 형태, 읽음 표시를 다룹니다. 인터랙티브 목록, 버튼, flows, 카탈로그, 미디어 업로드는 구현하지 않았습니다.
+
+## 로드맵
+
+아래 중 완료했다고 주장하는 것은 없습니다.
+
+- [ ] 미디어: 들어온 이미지나 음성을 내려받고, 업로드해 되돌려 보내기
+- [ ] 인터랙티브 답장: 버튼과 목록, 수신과 발신
+- [ ] 헤더 매개변수와 URL 버튼이 있는 두 번째 템플릿 형태
+- [ ] 이벤트 로그와 중복 기억을 위한 선택적 SQLite 저장소
+- [ ] 앱 앞에서 TLS를 종료하는 `docker compose up` 경로
+- [ ] 텍스트 일치만이 아니라 작은 답장 메뉴에서 읽는 규칙
+
+더 긴 안내(빠른 시작, 실제 예제, FAQ, 문제 해결)는 [docs/GUIDE.md](docs/GUIDE.md)에 있습니다.
+
+## 기여
+
+```bash
+npm test          # 50개, 약 0.5초
+npm run mock      # 앱과 인스펙터가 http://127.0.0.1:3000
+npm run bench     # 이 README의 숫자를 다시 측정
+```
+
+테스트 스위트가 계약입니다. 규칙 모양을 바꾸면 옆에 테스트를 추가하고, 이 README의 숫자를 바꾸면 같은 풀 리퀘스트에서 다시 측정하세요. 하우스 룰: 실행 시 의존성 0, 풀 리퀘스트당 기능 하나, 서명 검증은 원본 본문 위에서. [CONTRIBUTING.md](CONTRIBUTING.md)를 보세요.
+
+## 커뮤니티
+
+- **Issues**가 버그 신고, 질문, 제안의 자리입니다. Discord도, 채팅방도, 메일링 리스트도 없습니다. 이 프로젝트는 없는 커뮤니티를 주장하지 않습니다.
+- **보안:** 앱이 하지 말아야 할 일을 하게 만드는 방법을 찾았다면 동작하는 익스플로잇 없이 영향을 설명하는 issue를 열어 주세요. 비공개 창구를 마련합니다.
+
+## 라이선스
+
+MIT. [LICENSE](LICENSE)를 보세요.

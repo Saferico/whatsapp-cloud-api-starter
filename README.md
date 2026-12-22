@@ -1,0 +1,180 @@
+# WhatsApp Cloud API starter
+
+**English** · [العربية](README.ar.md) · [中文](README.zh-CN.md) · [Español](README.es.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Português (BR)](README.pt-BR.md)
+
+**A WhatsApp Cloud API bot you can watch working in one minute: webhook, signature check, send call, one template, and rules in a JSON file.**
+
+[![version](https://img.shields.io/badge/version-1.0.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.0.0)
+![license](https://img.shields.io/badge/license-MIT-2ea44f)
+![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
+![tests](https://img.shields.io/badge/tests-50%20passing-2ea44f)
+![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
+![rules](https://img.shields.io/badge/rules-7-2ea44f)
+
+![The inspector: three messages typed in, each one arriving as a signed webhook, matching a rule, and the reply appearing as the body the Graph call received](docs/hero.gif)
+
+[▶ demo.mp4](docs/demo.mp4) · 23.0 s · 1280x800 · H.264 · no audio
+[⚖ Comparison with the alternatives](docs/COMPARISON.md)
+
+*Recorded from the app actually running: `npm run mock`, then messages typed into the inspector. The two terminal panels in the video are the real output of `npm run mock` and `npm test`.*
+
+## Why this exists
+
+The Cloud API documentation is complete, and the first hour with it still goes the same way for most people: you need a public HTTPS URL before you can even see the webhook handshake, the signature check is easy to write in a way that silently never matches, and the difference between a text message and a template only becomes real when Meta rejects your first send outside the 24-hour window.
+
+This starter puts those four things in one process you can read end to end: the handshake, the signature check over the raw bytes, a send call, and one template. It also runs with no Meta app at all, against a local mock of the Graph API, so you can watch the whole loop before you create an app, a business portfolio or a phone number.
+
+## Install
+
+```bash
+git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whatsapp-cloud-api-starter && npm run mock
+```
+
+Open <http://127.0.0.1:3000> and type a message. Node 20 or newer, no `npm install` step, no dependency to download: the server, the signature check, the rule engine and the tests use only Node's standard library.
+
+## What it looks like
+
+| Screenshot | What it shows |
+| --- | --- |
+| <img src="docs/screenshot-inspector.png" width="460" alt="The inspector with a conversation and the event log beside it"> | **The inspector.** `npm run mock`, then type as the customer. Each message arrives as a signed webhook, the rule that matched is named on the line, and the reply shown in the chat is the body the Graph call actually received. The last line is a real unsigned webhook, refused by the signature check. |
+| <img src="docs/screenshot-template.png" width="300" alt="The event log at the template send, with its JSON payload"> | **A template, end to end.** "order status" matches the template rule, and the payload the app posted is `order_update` in `en_US` with its three body parameters filled from the message and the rule. |
+| <img src="docs/screenshot-tests.png" width="460" alt="The end of the test run: 50 passing"> | **The tests.** `npm test`: 50 tests over the handshake, the signature, the parser, the rules, the Graph client, the mock and the full webhook-to-reply path. This is the end of a real run. |
+| <img src="docs/screenshot-send.png" width="420" alt="A terminal showing npm run send and the exact Graph payload"> | **The send call.** `npm run send` in mock mode prints the exact request the app would post to Meta, then the id the API answered with. Nothing is sent anywhere. |
+
+## What is in it
+
+| | What | Detail |
+| --- | --- | --- |
+| 🔌 | **Both halves of the webhook** | `GET /webhook` answers Meta's verify-token handshake with the challenge; `POST /webhook` verifies `X-Hub-Signature-256` as an HMAC of the raw body, compared in constant time. |
+| ✍️ | **A send call** | `POST /api/send` and `npm run send` for free-form text, with the 24-hour window explained where it matters. |
+| 📨 | **One template example** | `order_update` with three body parameters: as a rule reply, through `POST /api/send-template`, and from `npm run send-template`. |
+| 🧠 | **Rules in a JSON file** | `config/rules.json`: 7 rules, first match wins, `contains_any` / `equals_any` / `starts_with` / `regex` / `always`, filtered by message type, with `{{first_name}}`-style placeholders. A broken file is refused with the rule name and the reason. |
+| 🧪 | **A local mock of the Graph API** | `src/mock-graph.js` answers `POST /{version}/{phone-number-id}/messages` the way Meta does, so the whole send path runs with no Meta app, no token and no phone number. |
+| 🖥️ | **An inspector** | A dev page that reads the app's own event log: inbound webhook, matched rule, outgoing Graph call, and the payload. |
+| 🔁 | **Retry-safe** | Meta retries webhooks; a message id is answered once and remembered for 10 minutes (`WA_DEDUPE_TTL`). |
+| 🔒 | **Secrets stay out of the logs** | The access token is masked everywhere it is printed, never stored in the event log, and `ADMIN_TOKEN` can lock the two send endpoints. |
+| 🧾 | **Errors you can act on** | A failed send raises a `GraphError` that keeps the HTTP status, Meta's `code`, `error_subcode` and `fbtrace_id`. |
+| ⚙️ | **No dependencies** | `node:http`, `node:crypto`, `node:test`. `package.json` has empty `dependencies` and `devDependencies`. |
+
+## Measured numbers
+
+Every number below was measured on this tree, on the machine named under the table. `npm run bench` re-measures the first three.
+
+| What | Number | How it was measured |
+| --- | --- | --- |
+| Test suite | **50 tests, 0.57 s** | `npm test`, the Node test runner's own timing |
+| Cold start to the first `200` | **96.5 ms** (median of 5) | `node src/server.js --mock` in a new process, polled at `/health` every 2 ms; the five runs were 114.3, 100.2, 94.9, 93.7 and 96.5 ms |
+| Webhook in to reply sent | **2.4 ms** (median of 20) | a signed `POST /webhook` over localhost, timed until the response returns, with the reply going through the mock Graph API |
+| Rule matching | **4.8 µs per message** | `matchRule` over the 7 shipped rules, 1,000 messages, one pass |
+| Rules | **7** | counted from `config/rules.json` |
+| Languages | **7** READMEs, and rules that match Arabic and English text | the files in this repository |
+| Code | **1,362 lines** in `src/` (JS and the inspector page), 665 of tests | `cat src/*.js src/*.html \| wc -l` and `cat test/*.js \| wc -l` |
+| Runtime dependencies | **0** | `package.json` has no `dependencies` and no `devDependencies`; there is no install step |
+
+Machine: one vCPU on an Intel Xeon Platinum 8375C, 1 GB RAM, Linux 7.3.4, Node 22.24.0. The latency numbers are localhost numbers against the mock: over the internet, the round trip to Meta dominates them by two or three orders of magnitude.
+
+## How it works
+
+The diagram below is generated from the module tree by `docs/gen-architecture.mjs`: the nodes are the files in this repository and the arrows are the imports that actually exist between them. A test fails when it goes stale. The same graph with a line count per module is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+In words: Meta posts to `/webhook`, `src/webhook.js` checks the signature on the raw bytes and parses the payload, `src/app.js` asks `src/rules.js` for the first matching rule, and `src/whatsapp.js` posts the answer to the Graph API, or to `src/mock-graph.js` when the app runs in mock mode. `src/inspector.html` only reads the event log that `src/app.js` writes.
+
+<!-- architecture:start -->
+```mermaid
+flowchart TD
+  subgraph src["src"]
+    src_app_js["app.js"]
+    src_config_js["config.js"]
+    src_env_js["env.js"]
+    src_inspector_html["inspector.html"]
+    src_inspector_js["inspector.js"]
+    src_mock_graph_js["mock-graph.js"]
+    src_rules_js["rules.js"]
+    src_server_js["server.js"]
+    src_webhook_js["webhook.js"]
+    src_whatsapp_js["whatsapp.js"]
+  end
+  subgraph scripts["scripts"]
+    scripts_bench_mjs["bench.mjs"]
+    scripts_send_template_mjs["send-template.mjs"]
+    scripts_send_mjs["send.mjs"]
+  end
+  src_app_js --> src_inspector_js
+  src_app_js --> src_mock_graph_js
+  src_app_js --> src_rules_js
+  src_app_js --> src_webhook_js
+  src_app_js --> src_whatsapp_js
+  src_config_js --> src_env_js
+  src_server_js --> src_app_js
+  src_server_js --> src_config_js
+  src_server_js --> src_env_js
+  scripts_bench_mjs --> src_app_js
+  scripts_bench_mjs --> src_config_js
+  scripts_bench_mjs --> src_rules_js
+  scripts_bench_mjs --> src_webhook_js
+  scripts_send_template_mjs --> src_config_js
+  scripts_send_template_mjs --> src_env_js
+  scripts_send_template_mjs --> src_mock_graph_js
+  scripts_send_template_mjs --> src_whatsapp_js
+  scripts_send_mjs --> src_config_js
+  scripts_send_mjs --> src_env_js
+  scripts_send_mjs --> src_mock_graph_js
+  scripts_send_mjs --> src_whatsapp_js
+```
+<!-- architecture:end -->
+
+Three rules hold the design together:
+
+1. **The signature is checked on bytes, not on a parsed object.** `verifySignature` runs before `JSON.parse`, because re-serialising the body changes the HMAC and the check would never match in production.
+2. **The mock is a transport, not a branch.** In mock mode the app talks to a real local HTTP server that answers like the Graph API, so the send path is the same code in both modes.
+3. **The rules are data.** `config/rules.json` is validated on start with a named error for every mistake, and a rule can only answer with text or a template. Nothing in the file can execute.
+
+## Going live
+
+1. Create a Meta app with the WhatsApp product, and copy the **Phone number ID**, the **temporary access token** and the **App secret** into `.env` (see `.env.example`), with `WA_MODE=live`.
+2. Put the server behind a public HTTPS URL. Meta only calls HTTPS, and it calls the exact path you type.
+3. In the app's WhatsApp configuration, set the callback URL to `https://your-host/webhook` and the verify token to the same string as `WA_VERIFY_TOKEN`. Meta calls `GET /webhook` immediately; the app answers with the challenge.
+4. Subscribe to the `messages` field, then send a message to your test number. The reply comes back through the Graph API.
+
+Outside the 24-hour customer service window a free-form text is refused by Meta. That is what the template rule is for: a template has to be approved in WhatsApp Manager first, and `order_update` here is an example of one, not a template that exists on your account.
+
+## What this is not
+
+- **Not a bot platform.** One process, one phone number, one rules file. No multi-tenant routing, no database, no admin UI beyond the dev inspector.
+- **Not a template manager.** It sends templates; it does not create or submit them for approval.
+- **Not a media pipeline.** Photos and voice notes are acknowledged by a rule; nothing is downloaded, stored or transcribed.
+- **Not persistent.** The event log and the dedupe memory live in RAM and are gone on restart.
+- **Not a compliance tool.** Opt-in records, the 24-hour window and Meta's commerce rules are your responsibility; the app explains where they apply but cannot enforce them for you.
+- **Not the Graph API.** It covers text, one template shape and read receipts. Interactive lists, buttons, flows, catalogues and media upload are not implemented.
+
+## Roadmap
+
+Nothing below is claimed as done.
+
+- [ ] Media: download an inbound image or voice note, upload and send one back
+- [ ] Interactive replies: buttons and lists, inbound and outbound
+- [ ] A second template shape with a header parameter and a URL button
+- [ ] Optional SQLite store for the event log and the dedupe memory
+- [ ] A `docker compose up` path that terminates TLS in front of the app
+- [ ] Rules that read from a small reply menu instead of only matching text
+
+A longer guide, with a worked example, the FAQ and troubleshooting, is in [docs/GUIDE.md](docs/GUIDE.md).
+
+## Contributing
+
+```bash
+npm test          # 50 tests, about half a second
+npm run mock      # the app and the inspector on http://127.0.0.1:3000
+npm run bench     # re-measure the numbers in this README
+```
+
+The suite is the contract. If you change a rule shape, add its test next to the others; if you change a number in this README, re-measure it in the same pull request. House rules: zero runtime dependencies, one feature per pull request, and the signature check stays on the raw body. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Community
+
+- **Issues** are the place to report a bug, ask a question or propose a feature. There is no Discord, no chat room and no mailing list: this project does not claim a community it does not have.
+- **Security:** if you find a way to make the app do something it should not, open an issue that describes the impact without a working exploit, and a private channel will be arranged.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

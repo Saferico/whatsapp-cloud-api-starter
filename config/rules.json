@@ -1,0 +1,53 @@
+{
+  "rules": [
+    {
+      "name": "greeting",
+      "description": "A hello in English or Arabic, answered by name.",
+      "match": { "type": ["text"], "equals_any": ["hi", "hey", "hello", "salam", "salaam", "السلام عليكم", "مرحبا", "أهلا", "اهلا"] },
+      "reply": { "kind": "text", "text": "Hi {{first_name}}! You are through to Nile Home. Ask me about delivery, opening hours, or an order." }
+    },
+    {
+      "name": "opening-hours",
+      "description": "Opening hours, in English or Arabic.",
+      "match": { "type": ["text"], "contains_any": ["hours", "open", "closing", "مواعيد", "ساعات", "بتفتحوا", "معاد"] },
+      "reply": { "kind": "text", "text": "We are open Saturday to Thursday, 10:00 to 22:00 (Cairo time). Friday we open at 14:00." }
+    },
+    {
+      "name": "delivery",
+      "description": "Delivery areas and cost.",
+      "match": { "type": ["text"], "contains_any": ["deliver", "delivery", "shipping", "توصيل", "بتوصلوا", "الشحن"] },
+      "reply": { "kind": "text", "text": "Yes: Alexandria and Cairo next day, 45 EGP. Everywhere else in Egypt in 2-3 days, 70 EGP. Free over 1,500 EGP." }
+    },
+    {
+      "name": "order-status",
+      "description": "Order questions go out as an approved template, because the answer is not free text.",
+      "match": { "type": ["text"], "contains_any": ["order", "tracking", "طلب", "طلبي", "الأوردر", "اوردر"] },
+      "reply": {
+        "kind": "template",
+        "template": {
+          "name": "order_update",
+          "language": "en_US",
+          "body_params": ["{{first_name}}", "#1042", "out for delivery today"]
+        }
+      }
+    },
+    {
+      "name": "human-handoff",
+      "description": "A person asked for a person.",
+      "match": { "type": ["text"], "contains_any": ["human", "agent", "person", "representative", "موظف", "حد بشري", "انسان"] },
+      "reply": { "kind": "text", "text": "Of course. I have asked the team to pick this up, and someone will reply here within the hour." }
+    },
+    {
+      "name": "media-received",
+      "description": "Photos, voice notes and documents: acknowledged, then a person looks.",
+      "match": { "type": ["image", "audio", "video", "document", "sticker"], "always": true },
+      "reply": { "kind": "text", "text": "Thanks, I have it. A person on the team will look and come back to you here." }
+    },
+    {
+      "name": "fallback",
+      "description": "Nothing matched, so say so plainly and offer the menu.",
+      "match": { "type": ["text"], "always": true },
+      "reply": { "kind": "text", "text": "I am not sure about that one. I can help with delivery, opening hours, or an order status. Type \"human\" if you would rather talk to a person." }
+    }
+  ]
+}

@@ -1,0 +1,180 @@
+# WhatsApp Cloud API starter
+
+[English](README.md) · [العربية](README.ar.md) · [中文](README.zh-CN.md) · [Español](README.es.md) · **日本語** · [한국어](README.ko.md) · [Português (BR)](README.pt-BR.md)
+
+**1分で動くところが見られる WhatsApp Cloud API ボット。webhook、署名検証、送信呼び出し、テンプレート1つ、そして JSON ファイルに書いたルール。**
+
+[![version](https://img.shields.io/badge/version-1.0.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.0.0)
+![license](https://img.shields.io/badge/license-MIT-2ea44f)
+![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
+![tests](https://img.shields.io/badge/tests-50%20passing-2ea44f)
+![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
+![rules](https://img.shields.io/badge/rules-7-2ea44f)
+
+![インスペクター：3つのメッセージを入力すると、それぞれが署名付き webhook として届き、ルールに一致し、返信が Graph 呼び出しが実際に受け取った本文として表示される](docs/hero.gif)
+
+[▶ demo.mp4](docs/demo.mp4) · 23.0 秒 · 1280x800 · H.264 · 音声なし
+[⚖ 他の選択肢との比較](docs/COMPARISON.md)
+
+*実際に動いているアプリから録画：`npm run mock`、そしてインスペクターでメッセージを入力。動画中の2つのターミナル画面は `npm run mock` と `npm test` の実際の出力です。*
+
+## なぜこれがあるのか
+
+Cloud API のドキュメントは完全です。それでも最初の1時間はほとんどの人にとって同じ道筋になります。webhook のハンドシェイクを見る前に公開 HTTPS URL が必要で、署名検証は「絶対に一致しない書き方」で書いてしまいがちで、それに気づきません。テキストメッセージとテンプレートの違いは、24時間の窓の外で最初の送信を Meta に断られたときに初めて現実になります。
+
+このスターターは、その4つを最初から最後まで読める1つのプロセスに入れています。ハンドシェイク、生のバイト列に対する署名検証、送信呼び出し、テンプレート1つ。さらに Meta アプリがまったく無くても動きます。Graph API のローカル模擬に対して動くので、アプリもビジネスポートフォリオも電話番号も作る前に、全体の流れを見られます。
+
+## インストール
+
+```bash
+git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whatsapp-cloud-api-starter && npm run mock
+```
+
+<http://127.0.0.1:3000> を開いてメッセージを入力します。Node 20 以上、`npm install` の手順はなく、ダウンロードする依存もありません。サーバー、署名検証、ルールエンジン、テストはすべて Node の標準ライブラリだけで動きます。
+
+## 見た目
+
+| スクリーンショット | 何を示しているか |
+| --- | --- |
+| <img src="docs/screenshot-inspector.png" width="460" alt="会話とイベントログが並ぶインスペクター"> | **インスペクター。** `npm run mock` を実行し、顧客として入力します。各メッセージは署名付き webhook として届き、一致したルールがその行に表示され、チャットに表示される返信は Graph 呼び出しが実際に受け取った本文です。最後の行は署名のない本物の webhook で、署名検証に拒否されています。 |
+| <img src="docs/screenshot-template.png" width="300" alt="テンプレート送信時点のイベントログと JSON ペイロード"> | **テンプレートを最初から最後まで。** 「order status」がテンプレートのルールに一致し、アプリが送ったペイロードは `en_US` の `order_update` で、3つの本文パラメータがメッセージとルールから埋められています。 |
+| <img src="docs/screenshot-tests.png" width="460" alt="テスト実行の最後：50件成功"> | **テスト。** `npm test`：ハンドシェイク、署名、パーサー、ルール、Graph クライアント、模擬、そして webhook から返信までの全体経路をカバーする50件。これは実際の実行の最後です。 |
+| <img src="docs/screenshot-send.png" width="420" alt="npm run send と正確な Graph ペイロードを示すターミナル"> | **送信呼び出し。** 模擬モードの `npm run send` は、アプリが Meta に送る正確なリクエストと、API が返した id を表示します。どこにも送信されません。 |
+
+## 中身
+
+| | 内容 | 詳細 |
+| --- | --- | --- |
+| 🔌 | **webhook の両側** | `GET /webhook` は Meta の verify-token ハンドシェイクに challenge で応答します。`POST /webhook` は生の本文の HMAC として `X-Hub-Signature-256` を検証し、定数時間で比較します。 |
+| ✍️ | **送信呼び出し** | 自由文のための `POST /api/send` と `npm run send`。24時間の窓は必要な箇所で説明しています。 |
+| 📨 | **テンプレートの例を1つ** | 3つの本文パラメータを持つ `order_update`：ルールの返信として、`POST /api/send-template` から、そして `npm run send-template` から。 |
+| 🧠 | **JSON ファイルのルール** | `config/rules.json`：7つのルール、最初に一致したものが勝ち、`contains_any`・`equals_any`・`starts_with`・`regex`・`always`、メッセージ種別で絞り込み、`{{first_name}}` 形式のプレースホルダー。壊れたファイルはルール名と理由を付けて拒否されます。 |
+| 🧪 | **Graph API のローカル模擬** | `src/mock-graph.js` は `POST /{version}/{phone-number-id}/messages` に Meta と同じ形で応答するので、送信経路全体が Meta アプリもトークンも電話番号もなしで動きます。 |
+| 🖥️ | **インスペクター** | アプリ自身のイベントログを読む開発用ページ：受信 webhook、一致したルール、送信した Graph 呼び出しとそのペイロード。 |
+| 🔁 | **再試行に安全** | Meta は webhook を再送します。メッセージ id への返信は1回だけで、10分間記憶します（`WA_DEDUPE_TTL`）。 |
+| 🔒 | **秘密情報をログに出さない** | アクセストークンは表示されるすべての場所でマスクされ、イベントログにも保存されません。`ADMIN_TOKEN` を設定すると2つの送信エンドポイントにトークンが必要になります。 |
+| 🧾 | **行動できるエラー** | 送信失敗は `GraphError` を投げ、HTTP ステータス、Meta の `code`、`error_subcode`、`fbtrace_id` を保持します。 |
+| ⚙️ | **依存ゼロ** | `node:http`、`node:crypto`、`node:test`。`package.json` の `dependencies` と `devDependencies` は空です。 |
+
+## 実測値
+
+以下の数値はすべてこのツリー上で、表の下に書いたマシンで測りました。`npm run bench` で最初の3つを測り直せます。
+
+| 項目 | 数値 | 測り方 |
+| --- | --- | --- |
+| テストスイート | **50件、0.57秒** | `npm test`、Node テストランナー自身の計測 |
+| コールドスタートから最初の `200` まで | **96.5 ms**（5回の中央値） | 新しいプロセスで `node src/server.js --mock` を起動し、`/health` を2 msごとに問い合わせ。5回は 114.3、100.2、94.9、93.7、96.5 ms |
+| webhook 受信から返信送信まで | **2.4 ms**（20回の中央値） | localhost 上の署名付き `POST /webhook` を、応答が返るまで計測。返信は模擬 Graph を通ります |
+| ルール照合 | **1メッセージあたり 4.8 µs** | 同梱の7ルールに対して `matchRule` を1000メッセージで1回実行 |
+| ルール数 | **7** | `config/rules.json` から数えた値 |
+| 言語 | **README 7本**、ルールはアラビア語と英語のテキストに一致 | このリポジトリ内のファイル |
+| コード量 | `src/` が **1362行**（JS とインスペクターページ）、テストが665行 | `cat src/*.js src/*.html \| wc -l` と `cat test/*.js \| wc -l` |
+| 実行時依存 | **0** | `package.json` に `dependencies` も `devDependencies` もなく、インストール手順もない |
+
+マシン：Intel Xeon Platinum 8375C の1 vCPU、1 GB RAM、Linux 7.3.4、Node 22.24.0。レイテンシは模擬に対する localhost の数字です。インターネット越しでは Meta までの往復が2〜3桁上回ります。
+
+## 仕組み
+
+下の図は `docs/gen-architecture.mjs` がモジュールツリーから生成します。ノードはこのリポジトリのファイル、矢印は実際に存在する import です。古くなるとテストが失敗します。同じグラフとモジュールごとの行数は [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) にあります。
+
+言葉で言うと：Meta が `/webhook` に POST し、`src/webhook.js` が生のバイト列で署名を検証してペイロードを解析し、`src/app.js` が `src/rules.js` に最初に一致するルールを尋ね、`src/whatsapp.js` が返信を Graph API へ、模擬モードでは `src/mock-graph.js` へ送ります。`src/inspector.html` は `src/app.js` が書くイベントログを読むだけです。
+
+<!-- architecture:start -->
+```mermaid
+flowchart TD
+  subgraph src["src"]
+    src_app_js["app.js"]
+    src_config_js["config.js"]
+    src_env_js["env.js"]
+    src_inspector_html["inspector.html"]
+    src_inspector_js["inspector.js"]
+    src_mock_graph_js["mock-graph.js"]
+    src_rules_js["rules.js"]
+    src_server_js["server.js"]
+    src_webhook_js["webhook.js"]
+    src_whatsapp_js["whatsapp.js"]
+  end
+  subgraph scripts["scripts"]
+    scripts_bench_mjs["bench.mjs"]
+    scripts_send_template_mjs["send-template.mjs"]
+    scripts_send_mjs["send.mjs"]
+  end
+  src_app_js --> src_inspector_js
+  src_app_js --> src_mock_graph_js
+  src_app_js --> src_rules_js
+  src_app_js --> src_webhook_js
+  src_app_js --> src_whatsapp_js
+  src_config_js --> src_env_js
+  src_server_js --> src_app_js
+  src_server_js --> src_config_js
+  src_server_js --> src_env_js
+  scripts_bench_mjs --> src_app_js
+  scripts_bench_mjs --> src_config_js
+  scripts_bench_mjs --> src_rules_js
+  scripts_bench_mjs --> src_webhook_js
+  scripts_send_template_mjs --> src_config_js
+  scripts_send_template_mjs --> src_env_js
+  scripts_send_template_mjs --> src_mock_graph_js
+  scripts_send_template_mjs --> src_whatsapp_js
+  scripts_send_mjs --> src_config_js
+  scripts_send_mjs --> src_env_js
+  scripts_send_mjs --> src_mock_graph_js
+  scripts_send_mjs --> src_whatsapp_js
+```
+<!-- architecture:end -->
+
+設計を支える3つの決まり：
+
+1. **署名は解析後のオブジェクトではなくバイト列で検証する。** `verifySignature` は `JSON.parse` の前に走ります。本文を再シリアライズすると HMAC が変わり、本番では絶対に一致しないからです。
+2. **模擬は分岐ではなくトランスポート。** 模擬モードでは Graph API と同じ形で応答する本物のローカル HTTP サーバーと通信するので、送信経路はどちらのモードでも同じコードです。
+3. **ルールはデータ。** `config/rules.json` は起動時に検証され、誤りごとに名前の付いたエラーが出ます。ルールはテキストかテンプレートでしか返信できません。ファイル内で実行されるものはありません。
+
+## 本番へ
+
+1. WhatsApp 製品を追加した Meta アプリを作り、**Phone number ID**、**一時アクセストークン**、**App secret** を `.env` に入れます（`.env.example` 参照）。`WA_MODE=live` にします。
+2. サーバーを公開 HTTPS URL の後ろに置きます。Meta は HTTPS しか呼ばず、入力したパスをそのまま呼びます。
+3. アプリの WhatsApp 設定で、コールバック URL を `https://your-host/webhook`、verify token を `WA_VERIFY_TOKEN` と同じ文字列にします。Meta はすぐに `GET /webhook` を呼び、アプリは challenge を返します。
+4. `messages` フィールドを購読し、テスト番号にメッセージを送ります。返信は Graph API 経由で届きます。
+
+24時間のカスタマーサービス窓の外では、Meta は自由文を拒否します。テンプレートのルールはそのためです。テンプレートは先に WhatsApp Manager で承認される必要があり、ここでの `order_update` は形の例であって、あなたのアカウントに存在するテンプレートではありません。
+
+## これは何ではないか
+
+- **ボット基盤ではない。** 1プロセス、1番号、1つのルールファイル。マルチテナントの振り分けも、データベースも、開発用インスペクター以外の管理画面もありません。
+- **テンプレート管理ではない。** テンプレートを送りますが、作成も承認申請もしません。
+- **メディアの経路ではない。** 写真や音声メッセージはルールで受け答えするだけで、ダウンロードも保存も文字起こしもしません。
+- **永続化しない。** イベントログと重複排除の記憶はメモリ上にあり、再起動で消えます。
+- **コンプライアンスの道具ではない。** オプトインの記録、24時間の窓、Meta の商業ルールはあなたの責任です。アプリはどこで適用されるかを説明しますが、代わりに強制はできません。
+- **Graph API そのものではない。** テキスト、1つのテンプレート形状、既読通知をカバーします。インタラクティブなリスト、ボタン、flows、カタログ、メディアのアップロードは実装していません。
+
+## ロードマップ
+
+以下はどれも完了したとは主張していません。
+
+- [ ] メディア：受信した画像や音声をダウンロードし、アップロードして送り返す
+- [ ] インタラクティブな返信：ボタンとリスト、受信と送信
+- [ ] ヘッダーパラメータと URL ボタンを持つ2つ目のテンプレート形状
+- [ ] イベントログと重複排除の記憶のための任意の SQLite 保存
+- [ ] アプリの前で TLS を終端する `docker compose up` の経路
+- [ ] テキスト照合だけでなく小さな返信メニューから読むルール
+
+より詳しいガイド（クイックスタート、実例、FAQ、トラブルシューティング）は [docs/GUIDE.md](docs/GUIDE.md) にあります。
+
+## コントリビュート
+
+```bash
+npm test          # 50件、0.5秒ほど
+npm run mock      # アプリとインスペクターが http://127.0.0.1:3000
+npm run bench     # この README の数値を測り直す
+```
+
+テストスイートが契約です。ルールの形を変えたら隣にテストを足し、この README の数値を変えたら同じプルリクエストで測り直してください。ハウスルール：実行時依存ゼロ、1プルリクエストに1機能、署名検証は生の本文のまま。詳しくは [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+## コミュニティ
+
+- **Issues** がバグ報告、質問、提案の場所です。Discord もチャットルームもメーリングリストもありません。このプロジェクトは持っていないコミュニティを主張しません。
+- **セキュリティ：** アプリにすべきでないことをさせる方法を見つけたら、動くエクスプロイトを付けずに影響を書いた issue を開いてください。非公開の窓口を用意します。
+
+## ライセンス
+
+MIT。[LICENSE](LICENSE) を参照。

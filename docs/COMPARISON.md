@@ -1,0 +1,59 @@
+# How this starter compares
+
+Three things people reach for before writing their own Cloud API glue: Meta's own documentation and quickstart, a
+business solution provider such as Twilio, and an unofficial library that drives WhatsApp Web (Baileys or
+whatsapp-web.js). This page says where each one fits and where this repository is the weaker choice.
+
+Every claim about another product below comes from that product's own documentation, fetched on 22 December 2026 and
+linked under **Sources**. Nothing here is a claim about their internals.
+
+| | **whatsapp-cloud-api-starter** | Meta's Cloud API docs [1] | Twilio's WhatsApp API [2] | whatsapp-web.js [3] | Baileys [4] |
+|---|---|---|---|---|---|
+| What it is | A small self-hosted starter: webhook, signature check, send call, one template, rules in a JSON file | The official platform and its documentation | A BSP in front of the Cloud API | A Node library that drives WhatsApp Web through Puppeteer | A library for the WhatsApp Web protocol |
+| Which WhatsApp API | Cloud API, official | Cloud API, official | Cloud API, through Twilio | WhatsApp Web, unofficial | WhatsApp Web, unofficial |
+| Account you need | A Meta app with the WhatsApp product | A Meta app with the WhatsApp product | A Twilio account and a Meta Business Manager account | A phone that can link a WhatsApp Web session | A phone that can link a WhatsApp Web session |
+| Runs with no account at all | **Yes**, `npm run mock` | No | No, but it has a sandbox | No | No |
+| Webhook handshake and signature check, already written | **Yes**, with tests | You write it | You configure a callback URL | Not applicable | Not applicable |
+| Send call and template example, already written | **Yes**, both | Examples in the docs | Yes, through the Messaging API | Free-form sends only, no templates | Free-form sends only, no templates |
+| Rules engine in the repo | **Yes**, `config/rules.json` | No | No, you build it or use Studio | No | No |
+| Tests in the repo | **42** | Not applicable | Not applicable | Their own suite covers their library, not your bot | Their own suite covers their library, not your bot |
+| Who hosts it | You do | Meta | Twilio | You do | You do |
+| Cost | Free, MIT | Per Meta's pricing | Per Twilio's pricing plus Meta's | Free library | Free library |
+
+## Where this starter is worse
+
+- **It is not a BSP.** No number provisioning, no template submission or approval, no opt-in records, no analytics, no
+  support. Twilio gives you all of that and a sandbox; this gives you the code you would have written on top of the
+  Cloud API and nothing else.
+- **It is not the platform.** Meta's documentation is the source of truth for the Cloud API, including the parts this
+  starter does not implement. When Meta changes a version or a policy, this repository is out of date until someone
+  updates it.
+- **It has no media path.** An inbound photo or voice note is acknowledged by a rule; nothing is downloaded, stored or
+  transcribed. Both unofficial libraries and the BSPs cover media.
+- **It is single-process and in memory.** One phone number, one rules file, an event log and a dedupe memory that are
+  gone on restart. There is no database and no queue.
+- **It is not for an unofficial number.** If what you want is to automate a personal WhatsApp account, this is the
+  wrong tool: the Cloud API needs a WhatsApp Business account and a phone number registered to it.
+- **No affiliation.** This project is not affiliated with, endorsed by or connected to Meta or WhatsApp, and it is not
+  affiliated with Twilio, Baileys or whatsapp-web.js.
+- **The unofficial libraries are more capable, and carry a risk this starter does not.** whatsapp-web.js says it in its
+  own README: "WhatsApp does not allow bots or unofficial clients on their platform, so this shouldn't be considered
+  totally safe." If your use case needs a normal WhatsApp account rather than a business number, none of the three
+  official paths above apply and you are choosing that risk knowingly.
+
+## Sources
+
+1. Meta's WhatsApp Cloud API documentation: <https://developers.facebook.com/docs/whatsapp/cloud-api> — this page
+   returned "Your Request Couldn't Be Processed" from the machine that built this table, so no claim in it rests on
+   anything read there. The row describes the official platform, which is what this starter talks to.
+2. Twilio, "Overview of the WhatsApp Business Platform with Twilio": <https://www.twilio.com/docs/whatsapp/api> —
+   fetched 22 December 2026. It states that WhatsApp uses your Meta Business Manager account to identify your business
+   and associate your WhatsApp Business Account with it, that business-initiated notifications must be templated and
+   pre-registered except replies inside the customer service window, that the window lasts 24 hours from the most
+   recent message, and that a sandbox exists for testing.
+3. whatsapp-web.js README: <https://github.com/pedroslopez/whatsapp-web.js> — fetched 22 December 2026. It describes
+   the library as using Puppeteer "to access WhatsApp Web's internal functions", and carries the disclaimer quoted
+   above.
+4. Baileys README: <https://github.com/WhiskeySockets/Baileys> — fetched 22 December 2026. It describes the package as
+   "The TypeScript WhatsApp Web library", and its maintainer recommends a hosted service for production to keep up
+   with protocol changes.

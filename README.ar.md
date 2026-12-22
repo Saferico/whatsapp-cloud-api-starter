@@ -1,0 +1,180 @@
+# WhatsApp Cloud API starter
+
+[English](README.md) · **العربية** · [中文](README.zh-CN.md) · [Español](README.es.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Português (BR)](README.pt-BR.md)
+
+**بوت WhatsApp Cloud API تشاهده يعمل في دقيقة: webhook، وفحص التوقيع، ودالة إرسال، وقالب واحد، وقواعد في ملف JSON.**
+
+[![version](https://img.shields.io/badge/version-1.0.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.0.0)
+![license](https://img.shields.io/badge/license-MIT-2ea44f)
+![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
+![tests](https://img.shields.io/badge/tests-50%20passing-2ea44f)
+![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
+![rules](https://img.shields.io/badge/rules-7-2ea44f)
+
+![لوحة الفحص: ثلاث رسائل مكتوبة، كل واحدة تصل كـ webhook موقّع، تطابق قاعدة، والرد يظهر كنص الطلب الذي وصل إلى Graph](docs/hero.gif)
+
+[▶ demo.mp4](docs/demo.mp4) · 23.0 ثانية · 1280x800 · H.264 · بلا صوت
+[⚖ المقارنة مع البدائل](docs/COMPARISON.md)
+
+*مسجّل من التطبيق وهو يعمل فعلاً: `npm run mock` ثم رسائل مكتوبة في لوحة الفحص. لوحتا الطرفية في الفيديو هما المخرَج الحقيقي لـ `npm run mock` و`npm test`.*
+
+## لماذا هذا موجود
+
+توثيق Cloud API كامل، ومع ذلك تمضي الساعة الأولى معه بالطريقة نفسها عند معظم الناس: تحتاج رابط HTTPS عاماً قبل أن ترى مصافحة الـ webhook أصلاً، وفحص التوقيع يسهل كتابته بطريقة لا تطابق أبداً بلا أن تلاحظ، والفرق بين رسالة نصية وقالب لا يصبح حقيقياً إلا حين يرفض Meta أول إرسال لك خارج نافذة الـ 24 ساعة.
+
+هذا المشروع يضع هذه الأمور الأربعة في عملية واحدة تستطيع قراءتها من أولها إلى آخرها: المصافحة، وفحص التوقيع على البايتات الخام، ودالة إرسال، وقالب واحد. ويعمل أيضاً بلا تطبيق Meta إطلاقاً، مقابل نسخة محلية تحاكي Graph API، حتى ترى الحلقة كاملة قبل أن تنشئ تطبيقاً أو محفظة أعمال أو رقماً.
+
+## التركيب
+
+```bash
+git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whatsapp-cloud-api-starter && npm run mock
+```
+
+افتح <http://127.0.0.1:3000> واكتب رسالة. Node 20 أو أحدث، ولا خطوة `npm install`، ولا حزمة تُنزَّل: الخادم وفحص التوقيع ومحرك القواعد والاختبارات كلها من مكتبة Node القياسية.
+
+## كيف يبدو
+
+| لقطة | ما تُظهره |
+| --- | --- |
+| <img src="docs/screenshot-inspector.png" width="460" alt="لوحة الفحص مع المحادثة وسجل الأحداث بجانبها"> | **لوحة الفحص.** `npm run mock` ثم اكتب كأنك العميل. كل رسالة تصل كـ webhook موقّع، والقاعدة التي طابقت مكتوبة على السطر، والرد الظاهر في المحادثة هو النص الذي وصل فعلاً إلى طلب Graph. السطر الأخير webhook حقيقي بلا توقيع، رفضه فحص التوقيع. |
+| <img src="docs/screenshot-template.png" width="300" alt="سجل الأحداث عند إرسال القالب مع حمولته بصيغة JSON"> | **قالب من أوله إلى آخره.** "order status" يطابق قاعدة القالب، والحمولة التي أرسلها التطبيق هي `order_update` باللغة `en_US` مع معاملاتها الثلاثة مملوءة من الرسالة ومن القاعدة. |
+| <img src="docs/screenshot-tests.png" width="460" alt="نهاية تشغيل الاختبارات: 50 ناجحاً"> | **الاختبارات.** `npm test`: 50 اختباراً على المصافحة، والتوقيع، والمحلّل، والقواعد، وعميل Graph، والنسخة المحلية، والمسار الكامل من الـ webhook إلى الرد. هذه نهاية تشغيل حقيقي. |
+| <img src="docs/screenshot-send.png" width="420" alt="طرفية تعرض npm run send والحمولة الدقيقة لـ Graph"> | **دالة الإرسال.** `npm run send` في وضع المحاكاة يطبع الطلب الدقيق الذي سيرسله التطبيق إلى Meta، ثم المعرّف الذي أجاب به الـ API. لا شيء يُرسل إلى أي مكان. |
+
+## ما فيه
+
+| | ما فيه | التفصيل |
+| --- | --- | --- |
+| 🔌 | **شطرا الـ webhook** | `GET /webhook` يجيب مصافحة رمز التحقق بالتحدّي، و`POST /webhook` يتحقق من `X-Hub-Signature-256` كـ HMAC على الجسم الخام، بمقارنة ثابتة الزمن. |
+| ✍️ | **دالة إرسال** | `POST /api/send` و`npm run send` للنص الحر، مع شرح نافذة الـ 24 ساعة حيث يلزم. |
+| 📨 | **قالب واحد كمثال** | `order_update` بثلاثة معاملات: كردّ قاعدة، وعبر `POST /api/send-template`، ومن `npm run send-template`. |
+| 🧠 | **قواعد في ملف JSON** | `config/rules.json`: سبع قواعد، الأولى المطابقة تفوز، `contains_any` و`equals_any` و`starts_with` و`regex` و`always`، مفلترة بنوع الرسالة، مع متغيّرات مثل `{{first_name}}`. الملف الخاطئ يُرفض باسم القاعدة والسبب. |
+| 🧪 | **نسخة محلية من Graph API** | `src/mock-graph.js` يجيب `POST /{version}/{phone-number-id}/messages` كما يفعل Meta، فيعمل مسار الإرسال كاملاً بلا تطبيق Meta ولا رمز ولا رقم هاتف. |
+| 🖥️ | **لوحة فحص** | صفحة تطوير تقرأ سجل أحداث التطبيق نفسه: الـ webhook الداخل، والقاعدة المطابقة، وطلب Graph الخارج، والحمولة. |
+| 🔁 | **آمن مع إعادة المحاولة** | Meta تعيد إرسال الـ webhooks؛ معرّف الرسالة يُجاب مرة واحدة ويُحفظ عشر دقائق (`WA_DEDUPE_TTL`). |
+| 🔒 | **الأسرار خارج السجلات** | رمز الوصول مقنّع في كل مكان يُطبع فيه، ولا يُخزَّن في سجل الأحداث، و`ADMIN_TOKEN` يقفل نقطتي الإرسال. |
+| 🧾 | **أخطاء يمكن التصرف بناء عليها** | الإرسال الفاشل يرفع `GraphError` يحتفظ بحالة HTTP و`code` و`error_subcode` و`fbtrace_id` من Meta. |
+| ⚙️ | **بلا أي حزمة** | `node:http` و`node:crypto` و`node:test`. في `package.json` قائمتا `dependencies` و`devDependencies` فارغتان. |
+
+## أرقام مقيسة
+
+كل رقم أدناه قيس على هذه الشجرة، على الجهاز المذكور تحت الجدول. و`npm run bench` يعيد قياس الثلاثة الأولى.
+
+| ما | الرقم | كيف قيس |
+| --- | --- | --- |
+| حزمة الاختبارات | **50 اختباراً، 0.57 ثانية** | `npm test`، بتوقيت مشغّل اختبارات Node نفسه |
+| من الإقلاع إلى أول `200` | **96.5 مللي ثانية** (وسيط 5 محاولات) | `node src/server.js --mock` في عملية جديدة، مع سؤال `/health` كل 2 مللي ثانية؛ المحاولات الخمس: 114.3 و100.2 و94.9 و93.7 و96.5 |
+| من وصول الـ webhook إلى إرسال الرد | **2.4 مللي ثانية** (وسيط 20 محاولة) | `POST /webhook` موقّع على localhost، بتوقيت حتى عودة الاستجابة، والرد يمر عبر نسخة Graph المحلية |
+| مطابقة القاعدة | **4.8 ميكروثانية لكل رسالة** | `matchRule` على القواعد السبع المشحونة، 1000 رسالة، مرور واحد |
+| القواعد | **7** | معدودة من `config/rules.json` |
+| اللغات | **7** ملفات README، وقواعد تطابق نصاً عربياً وإنجليزياً | الملفات في هذا المستودع |
+| الكود | **1362 سطراً** في `src/` (JS وصفحة الفحص)، و665 سطر اختبارات | `cat src/*.js src/*.html \| wc -l` و`cat test/*.js \| wc -l` |
+| حزم وقت التشغيل | **0** | `package.json` بلا `dependencies` ولا `devDependencies`؛ ولا خطوة تنصيب |
+
+الجهاز: نواة واحدة على Intel Xeon Platinum 8375C، ذاكرة 1 جيجابايت، Linux 7.3.4، Node 22.24.0. أرقام الزمن أرقام localhost مقابل النسخة المحلية: على الإنترنت تهيمن رحلة الذهاب والعودة إلى Meta عليها بمرتبتين أو ثلاث.
+
+## كيف يعمل
+
+المخطط أدناه مولَّد من شجرة الوحدات بواسطة `docs/gen-architecture.mjs`: العُقد هي الملفات في هذا المستودع والأسهم هي الاستيرادات الموجودة فعلاً بينها. واختبار يفشل إذا صار قديماً. المخطط نفسه مع عدد أسطر كل وحدة في [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+بالكلمات: Meta ترسل إلى `/webhook`، و`src/webhook.js` يفحص التوقيع على البايتات الخام ويحلّل الحمولة، و`src/app.js` يسأل `src/rules.js` عن أول قاعدة مطابقة، و`src/whatsapp.js` يرسل الرد إلى Graph API أو إلى `src/mock-graph.js` في وضع المحاكاة. و`src/inspector.html` يقرأ فقط سجل الأحداث الذي يكتبه `src/app.js`.
+
+<!-- architecture:start -->
+```mermaid
+flowchart TD
+  subgraph src["src"]
+    src_app_js["app.js"]
+    src_config_js["config.js"]
+    src_env_js["env.js"]
+    src_inspector_html["inspector.html"]
+    src_inspector_js["inspector.js"]
+    src_mock_graph_js["mock-graph.js"]
+    src_rules_js["rules.js"]
+    src_server_js["server.js"]
+    src_webhook_js["webhook.js"]
+    src_whatsapp_js["whatsapp.js"]
+  end
+  subgraph scripts["scripts"]
+    scripts_bench_mjs["bench.mjs"]
+    scripts_send_template_mjs["send-template.mjs"]
+    scripts_send_mjs["send.mjs"]
+  end
+  src_app_js --> src_inspector_js
+  src_app_js --> src_mock_graph_js
+  src_app_js --> src_rules_js
+  src_app_js --> src_webhook_js
+  src_app_js --> src_whatsapp_js
+  src_config_js --> src_env_js
+  src_server_js --> src_app_js
+  src_server_js --> src_config_js
+  src_server_js --> src_env_js
+  scripts_bench_mjs --> src_app_js
+  scripts_bench_mjs --> src_config_js
+  scripts_bench_mjs --> src_rules_js
+  scripts_bench_mjs --> src_webhook_js
+  scripts_send_template_mjs --> src_config_js
+  scripts_send_template_mjs --> src_env_js
+  scripts_send_template_mjs --> src_mock_graph_js
+  scripts_send_template_mjs --> src_whatsapp_js
+  scripts_send_mjs --> src_config_js
+  scripts_send_mjs --> src_env_js
+  scripts_send_mjs --> src_mock_graph_js
+  scripts_send_mjs --> src_whatsapp_js
+```
+<!-- architecture:end -->
+
+ثلاث قواعد تحمل التصميم:
+
+1. **التوقيع يُفحص على البايتات، لا على كائن محلَّل.** `verifySignature` يعمل قبل `JSON.parse`، لأن إعادة تسلسل الجسم تغيّر الـ HMAC ولن يطابق الفحص أبداً في الإنتاج.
+2. **النسخة المحلية وسيلة نقل، لا فرع في الكود.** في وضع المحاكاة يتحدث التطبيق إلى خادم HTTP محلي حقيقي يجيب كما يجيب Graph API، فيكون مسار الإرسال هو الكود نفسه في الوضعين.
+3. **القواعد بيانات.** `config/rules.json` يُتحقق منه عند الإقلاع بخطأ مسمّى لكل خطأ، والقاعدة لا تجيب إلا بنص أو قالب. ولا شيء في الملف قابل للتنفيذ.
+
+## الانتقال إلى الإنتاج
+
+1. أنشئ تطبيق Meta مع منتج WhatsApp، وانسخ **Phone number ID** و**الرمز المؤقت** و**App secret** إلى `.env` (انظر `.env.example`) مع `WA_MODE=live`.
+2. ضع الخادم خلف رابط HTTPS عام. Meta لا تنادي إلا HTTPS، وتنادي المسار الذي تكتبه بالضبط.
+3. في إعدادات WhatsApp داخل التطبيق، اجعل رابط الـ callback هو `https://your-host/webhook` ورمز التحقق نفس نص `WA_VERIFY_TOKEN`. Meta تنادي `GET /webhook` فوراً، والتطبيق يجيب بالتحدّي.
+4. اشترك في حقل `messages`، ثم أرسل رسالة إلى رقم الاختبار. يصل الرد عبر Graph API.
+
+خارج نافذة خدمة العملاء (24 ساعة) يرفض Meta النص الحر. لهذا توجد قاعدة القالب: القالب يجب أن يُعتمد في WhatsApp Manager أولاً، و`order_update` هنا مثال على الشكل، لا قالب موجود على حسابك.
+
+## ما هذا ليس
+
+- **ليس منصة بوتات.** عملية واحدة، ورقم واحد، وملف قواعد واحد. لا توجيه متعدد المستأجرين، ولا قاعدة بيانات، ولا واجهة إدارة غير لوحة الفحص التطويرية.
+- **ليس مدير قوالب.** يرسل القوالب، ولا ينشئها ولا يقدّمها للاعتماد.
+- **ليس مسار وسائط.** الصور والرسائل الصوتية تُقبل بقاعدة؛ لا شيء يُنزَّل أو يُخزَّن أو يُفرَّغ إلى نص.
+- **ليس دائماً.** سجل الأحداث وذاكرة التكرار في الذاكرة وتضيع عند إعادة التشغيل.
+- **ليس أداة امتثال.** سجلات الموافقة ونافذة الـ 24 ساعة وقواعد التجارة في Meta مسؤوليتك؛ التطبيق يشرح أين تنطبق ولا يمكنه فرضها عنك.
+- **ليس Graph API.** يغطي النص وقالباً واحداً وإشعارات القراءة. القوائم التفاعلية والأزرار والـ flows والكتالوجات ورفع الوسائط غير منفَّذة.
+
+## خطة الطريق
+
+لا شيء أدناه يُدَّعى إنجازه.
+
+- [ ] الوسائط: تنزيل صورة أو رسالة صوتية داخلة، ورفع وإرسال واحدة
+- [ ] الردود التفاعلية: أزرار وقوائم، داخلة وخارجة
+- [ ] شكل قالب ثانٍ بمعامل في الترويسة وزر رابط
+- [ ] مخزن SQLite اختياري لسجل الأحداث وذاكرة التكرار
+- [ ] مسار `docker compose up` ينهي TLS أمام التطبيق
+- [ ] قواعد تقرأ من قائمة ردود صغيرة بدل مطابقة النص فقط
+
+دليل أطول، بمثال مشروح وأسئلة شائعة وحل للمشكلات، في [docs/GUIDE.md](docs/GUIDE.md).
+
+## المساهمة
+
+```bash
+npm test          # 50 اختباراً، نحو نصف ثانية
+npm run mock      # التطبيق ولوحة الفحص على http://127.0.0.1:3000
+npm run bench     # إعادة قياس أرقام هذا الملف
+```
+
+حزمة الاختبارات هي العقد. إذا غيّرت شكل قاعدة، أضف اختبارها بجانب البقية؛ وإذا غيّرت رقماً في هذا الملف، أعد قياسه في الطلب نفسه. قواعد البيت: صفر حزم وقت تشغيل، وميزة واحدة لكل طلب، وفحص التوقيع يبقى على الجسم الخام. انظر [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## المجتمع
+
+- **Issues** مكان الإبلاغ عن خطأ أو السؤال أو اقتراح ميزة. لا Discord ولا غرفة دردشة ولا قائمة بريدية: هذا المشروع لا يدّعي مجتمعاً لا يملكه.
+- **الأمان:** إن وجدت طريقة لجعل التطبيق يفعل ما لا ينبغي، افتح issue يصف الأثر بلا استغلال جاهز، وسيُرتَّب قناة خاصة.
+
+## الترخيص
+
+MIT. انظر [LICENSE](LICENSE).
