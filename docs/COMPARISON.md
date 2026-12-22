@@ -16,7 +16,7 @@ linked under **Sources**. Nothing here is a claim about their internals.
 | Webhook handshake and signature check, already written | **Yes**, with tests | You write it | You configure a callback URL | Not applicable | Not applicable |
 | Send call and template example, already written | **Yes**, both | Examples in the docs | Yes, through the Messaging API | Free-form sends only, no templates | Free-form sends only, no templates |
 | Rules engine in the repo | **Yes**, `config/rules.json` | No | No, you build it or use Studio | No | No |
-| Tests in the repo | **105** | Not applicable | Not applicable | Their own suite covers their library, not your bot | Their own suite covers their library, not your bot |
+| Tests in the repo | **119** | Not applicable | Not applicable | Their own suite covers their library, not your bot | Their own suite covers their library, not your bot |
 | Who hosts it | You do | Meta | Twilio | You do | You do |
 | Cost | Free, MIT | Per Meta's pricing | Per Twilio's pricing plus Meta's | Free library | Free library |
 
@@ -28,7 +28,7 @@ on GitHub returns first, checked on 22 December 2026.
 | | **whatsapp-cloud-api-starter** | whatsapp-api-js [5] | Meta's Node.js SDK [6] | fbsamples/whatsapp-api-examples [7] |
 |---|---|---|---|---|
 | What it is | A runnable bot: server, webhook, rules, mock, inspector | A TypeScript library you build a bot on | Meta's own client library | Meta's sample code |
-| Status | Maintained, v1.3 | Maintained, pushed 22 December 2026 | **Archived on 7 June 2023, read-only** | Maintained, pushed July 2026 |
+| Status | Maintained, v1.4 | Maintained, pushed 22 December 2026 | **Archived on 7 June 2023, read-only** | Maintained, pushed July 2026 |
 | Install step | **None**, clone and run | `npm install` | `npm install` | Per example |
 | Runs end to end with no Meta app | **Yes**, local mock of the Graph API | No | No | No |
 | Signature check on the raw body | **Yes**, constant time, tested | Yes, when you pass the header and the app secret | Not described in its npm page | Varies by example |
@@ -38,14 +38,21 @@ on GitHub returns first, checked on 22 December 2026.
 | WhatsApp Flows data endpoint (the encrypted part) | **Yes**: decrypt, answer, re-encrypt, signature, `421`/`427`/`432`, key generation and upload, a local stand-in for Meta | Not described in its README | No | A separate sample |
 | Meta's limits checked before sending | **Yes**, every builder, and the rules file at start-up | Partly, through its types | Not described | No |
 | Media download that checks the bytes | **Yes**: token only to Meta's hosts, size cap, sha256 checked | Not described in its README | Not described | Not described |
-| Your own code next to declarative rules | **Yes**, `WA_HANDLER` | Code only | Code only | Code only |
+| Your own code next to declarative rules | **Yes**, `WA_HANDLER`, with a per-customer session | Code only | Code only | Code only |
+| Delivery status per message (sent, delivered, read, failed) | **Yes**, stored and queryable at `GET /api/messages/:id` | Parsed from the webhook; storing it is yours | No | Not described |
+| Meta's error codes explained | **Yes**, about 50 codes, English and Arabic | The raw error | The raw error | No |
+| STOP / START opt-out | **Yes**, built in, templates refused after STOP | No | No | No |
+| State that survives a restart | **Yes**, one JSON file (`WA_STATE_FILE`) | Not applicable, it is a library | Not applicable | No |
+| Embed in an existing server | **Yes**: `app.handle` for Express and `node:http`, `createFetchHandler` for Fetch-API routes | Yes, it is a library | Yes | No |
+| TypeScript types | **Hand-written** `index.d.ts`, compiled in CI | **Yes, written in TypeScript** | Yes | No |
 
 **Where it stands out:** it is the only one of these that runs the whole loop, webhook in to reply out, with no Meta
 app, no token and no install step; the only one that ships the encrypted WhatsApp Flows endpoint with a local stand-in
 for Meta, so a Flow's back end can be built and tested offline; and the only one that ships its own tests for your
-bot's behaviour. **Where it is behind:** it is one process for one number, not a library you embed in an existing
-framework, and it ships no TypeScript types. If you already run an Express, Fastify or Next.js
-server, whatsapp-api-js fits into it more naturally.
+bot's behaviour. **Where it is behind:** it is one process for one number, and its types are written by hand next to JavaScript
+rather than generated from a TypeScript source, so whatsapp-api-js's types follow its code more closely. It now mounts
+in Express or a Next.js route (`app.handle`, `createFetchHandler`), but it still brings its own rules engine and event
+log; if all you want is a typed client for the Graph API, whatsapp-api-js is the smaller thing to add.
 
 ## Where this starter is worse
 
@@ -57,8 +64,8 @@ server, whatsapp-api-js fits into it more naturally.
   updates it.
 - **It does not store media.** Inbound media can be downloaded and handed to your code, but nothing is kept or
   transcribed for you. The BSPs keep a media history; here that is your code's job.
-- **It is single-process and in memory.** One phone number, one rules file, an event log and a dedupe memory that are
-  gone on restart. There is no database and no queue.
+- **It is single-process.** One phone number, one rules file, and state in one JSON file at most (`WA_STATE_FILE`);
+  the event log stays in memory. There is no database, no queue and no way to share state between several instances.
 - **It is not for an unofficial number.** If what you want is to automate a personal WhatsApp account, this is the
   wrong tool: the Cloud API needs a WhatsApp Business account and a phone number registered to it.
 - **No affiliation.** This project is not affiliated with, endorsed by or connected to Meta or WhatsApp, and it is not

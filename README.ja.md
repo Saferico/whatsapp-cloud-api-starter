@@ -4,10 +4,10 @@
 
 **1分で動くところが見られる WhatsApp Cloud API ボット。webhook、署名検証、送信呼び出し、テンプレート1つ、そして JSON ファイルに書いたルール。**
 
-[![version](https://img.shields.io/badge/version-1.3.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.3.0)
+[![version](https://img.shields.io/badge/version-1.4.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.4.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-105%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-119%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
 ![rules](https://img.shields.io/badge/rules-14-2ea44f)
 
@@ -38,7 +38,7 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 | --- | --- |
 | <img src="docs/screenshot-inspector.png" width="460" alt="会話とイベントログが並ぶインスペクター"> | **インスペクター。** `npm run mock` を実行し、顧客として入力します。各メッセージは署名付き webhook として届き、一致したルールがその行に表示され、チャットに表示される返信は Graph 呼び出しが実際に受け取った本文です。最後の行は署名のない本物の webhook で、署名検証に拒否されています。 |
 | <img src="docs/screenshot-template.png" width="300" alt="テンプレート送信時点のイベントログと JSON ペイロード"> | **テンプレートを最初から最後まで。** 「order status」がテンプレートのルールに一致し、アプリが送ったペイロードは `en_US` の `order_update` で、3つの本文パラメータがメッセージとルールから埋められています。 |
-| <img src="docs/screenshot-tests.png" width="460" alt="テスト実行の最後：105件成功"> | **テスト。** `npm test`：ハンドシェイク、署名、パーサー、ルール、Graph クライアント、模擬、そして webhook から返信までの全体経路をカバーする105件。これは実際の実行の最後です。 |
+| <img src="docs/screenshot-tests.png" width="460" alt="テスト実行の最後：119件成功"> | **テスト。** `npm test`：ハンドシェイク、署名、パーサー、ルール、Graph クライアント、模擬、そして webhook から返信までの全体経路をカバーする119件。これは実際の実行の最後です。 |
 | <img src="docs/screenshot-send.png" width="420" alt="npm run send と正確な Graph ペイロードを示すターミナル"> | **送信呼び出し。** 模擬モードの `npm run send` は、アプリが Meta に送る正確なリクエストと、API が返した id を表示します。どこにも送信されません。 |
 
 ## 中身
@@ -60,7 +60,13 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 | 🛍️ | **商品、カタログ、注文** | 単一商品、最大30点の商品リスト、カタログメッセージ。顧客が送るカートは商品と通貨ごとの合計付きで `message.order` に届き、同梱の `order-received` ルールが確認します。 |
 | 👤 | **連絡先カードと高機能なテンプレート** | 連絡先カードを送り（`wa_id`・メール・誕生日を確認）、顧客が送るカードを読みます。テンプレートは画像・動画・PDF のヘッダーと、クイック返信・動的 URL・コードコピーのボタン値を受け付けます。 |
 | 🔒 | **秘密情報をログに出さない** | アクセストークンは表示されるすべての場所でマスクされ、イベントログにも保存されません。`ADMIN_TOKEN` を設定すると2つの送信エンドポイントにトークンが必要になります。 |
-| 🧾 | **行動できるエラー** | 送信失敗は `GraphError` を投げ、HTTP ステータス、Meta の `code`、`error_subcode`、`fbtrace_id` を保持します。 |
+| 🧾 | **Meta のエラーを説明付きで** | 送信失敗は `GraphError` を投げ、HTTP ステータス、Meta の `code`、`error_subcode`、`fbtrace_id` を保持したうえで、そのコードの意味と対処を添えます。約50コード、英語とアラビア語（`explainError(code, { lang: 'ar' })`）。同じ説明が API の応答と、配信に失敗したメッセージのログ行にも出ます。 |
+| ✅ | **メッセージごとの配信状況** | Meta の `sent`、`delivered`、`read`、`failed` の webhook をメッセージ id ごとに保存し、状態は後戻りしません。`GET /api/messages/:id` でどこまで届いたかがわかります。モックモードではチェックマークが自動で届き、`POST /mock/status` で失敗を再現でき、インスペクターは 🕓 ✓ ✓✓ と ✗ を理由付きで表示します。 |
+| 💾 | **再起動しても残る状態** | `WA_STATE_FILE=data/state.json` で、重複排除の記憶、24時間ウィンドウ、配信停止、セッション、配信状況を1つの JSON ファイルに保存します。一時ファイルに書いてから名前を変えるので、クラッシュしても半端なファイルは残りません。設定しなければ従来どおりすべてメモリ上です。 |
+| 🙅 | **STOP と START を内蔵** | "stop"、"unsubscribe"、"إلغاء" など `WA_OPT_OUT_KEYWORDS` の語は、あなたのコードやルールより先に番号を配信停止にして一度だけ返信します。その番号へのテンプレートは、顧客が "start" と書くまで `409` で拒否されます。 |
+| 🗣️ | **段階のある会話のためのセッション** | `onMessage` の `ctx.session` は顧客ごとのオブジェクトで、メッセージごとに保存され、`WA_SESSION_TTL` 秒（既定は1日）で期限切れになります。`ctx.endSession()` で消せます。 |
+| 🚦 | **Meta の上限に合わせた送信ペース** | `WA_MAX_SENDS_PER_SECOND`（本番モードで20）が呼び出しの間隔を空け、まとめて送っても Meta のスループット上限に当たりません。再試行は Meta が一時的と記すコード2と131016も対象にします。 |
+| 📦 | **型付きのライブラリとして** | `npm install github:Saferico/whatsapp-cloud-api-starter` のあと `import { createApp } from 'whatsapp-cloud-api-starter'`。`app.handle` で Express や任意の `node:http` サーバーに組み込み、`createFetchHandler(app)` で Next.js の route handler のような Fetch API のルートに応答できます。`index.d.ts` は手書きの TypeScript 型で、CI が実際の使い方に対してコンパイルします。例は `examples/express.mjs` と `examples/nextjs-route.mjs`。 |
 | ⚙️ | **依存ゼロ** | `node:http`、`node:crypto`、`node:test`。`package.json` の `dependencies` と `devDependencies` は空です。 |
 
 ## 実測値
@@ -69,13 +75,13 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 
 | 項目 | 数値 | 測り方 |
 | --- | --- | --- |
-| テストスイート | **105件、1.20秒** | `npm test`、Node テストランナー自身の計測 |
-| コールドスタートから最初の `200` まで | **127.2 ms**（5回の中央値） | 新しいプロセスで `node src/server.js --mock` を起動し、`/health` を2 msごとに問い合わせ。5回は 151.6、127.2、161.5、106.0、125.2 ms |
-| webhook 受信から返信送信まで | **1.6 ms**（20回の中央値） | localhost 上の署名付き `POST /webhook` を、応答が返るまで計測。返信は模擬 Graph を通ります |
-| ルール照合 | **1メッセージあたり 5.0 µs** | 同梱の14ルールに対して `matchRule` を1000メッセージで1回実行 |
+| テストスイート | **119件、1.77秒** | `npm test`、Node テストランナー自身の計測 |
+| コールドスタートから最初の `200` まで | **139.7 ms**（5回の中央値） | 新しいプロセスで `node src/server.js --mock` を起動し、`/health` を2 msごとに問い合わせ。5回は 169.7、139.7、196.0、113.4、134.6 ms |
+| webhook 受信から返信送信まで | **2.3 ms**（20回の中央値） | localhost 上の署名付き `POST /webhook` を、応答が返るまで計測。返信は模擬 Graph を通ります |
+| ルール照合 | **1メッセージあたり 6.5 µs** | 同梱の14ルールに対して `matchRule` を1000メッセージで1回実行 |
 | ルール数 | **14** | `config/rules.json` から数えた値 |
 | 言語 | **README 7本**、ルールはアラビア語と英語のテキストに一致 | このリポジトリ内のファイル |
-| コード量 | `src/` が **2987行**（JS とインスペクターページ）、テストが1529行 | `cat src/*.js src/*.html \| wc -l` と `cat test/*.js \| wc -l` |
+| コード量 | `src/` が **3481行**（JS とインスペクターページ）、テストが1832行 | `cat src/*.js src/*.html \| wc -l` と `cat test/*.js \| wc -l` |
 | 実行時依存 | **0** | `package.json` に `dependencies` も `devDependencies` もなく、インストール手順もない |
 
 マシン：Intel Xeon 2.30 GHz の4 vCPU、16 GB RAM、Linux 6.18、Node 22.24.0。レイテンシは模擬に対する localhost の数字です。インターネット越しでは Meta までの往復が2〜3桁上回ります。
@@ -90,16 +96,20 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 ```mermaid
 flowchart TD
   subgraph src["src"]
+    src_adapters_js["adapters.js"]
     src_app_js["app.js"]
     src_config_js["config.js"]
     src_env_js["env.js"]
+    src_errors_js["errors.js"]
     src_flows_js["flows.js"]
+    src_index_js["index.js"]
     src_inspector_html["inspector.html"]
     src_inspector_js["inspector.js"]
     src_messages_js["messages.js"]
     src_mock_graph_js["mock-graph.js"]
     src_rules_js["rules.js"]
     src_server_js["server.js"]
+    src_store_js["store.js"]
     src_webhook_js["webhook.js"]
     src_whatsapp_js["whatsapp.js"]
   end
@@ -109,19 +119,35 @@ flowchart TD
     scripts_send_template_mjs["send-template.mjs"]
     scripts_send_mjs["send.mjs"]
   end
+  src_app_js --> src_adapters_js
+  src_app_js --> src_errors_js
   src_app_js --> src_flows_js
   src_app_js --> src_inspector_js
   src_app_js --> src_messages_js
   src_app_js --> src_mock_graph_js
   src_app_js --> src_rules_js
+  src_app_js --> src_store_js
   src_app_js --> src_webhook_js
   src_app_js --> src_whatsapp_js
   src_config_js --> src_env_js
   src_config_js --> src_whatsapp_js
+  src_index_js --> src_adapters_js
+  src_index_js --> src_app_js
+  src_index_js --> src_config_js
+  src_index_js --> src_env_js
+  src_index_js --> src_errors_js
+  src_index_js --> src_flows_js
+  src_index_js --> src_messages_js
+  src_index_js --> src_mock_graph_js
+  src_index_js --> src_rules_js
+  src_index_js --> src_store_js
+  src_index_js --> src_webhook_js
+  src_index_js --> src_whatsapp_js
   src_rules_js --> src_messages_js
   src_server_js --> src_app_js
   src_server_js --> src_config_js
   src_server_js --> src_env_js
+  src_whatsapp_js --> src_errors_js
   src_whatsapp_js --> src_messages_js
   scripts_bench_mjs --> src_app_js
   scripts_bench_mjs --> src_config_js
@@ -163,7 +189,7 @@ flowchart TD
 - **ボット基盤ではない。** 1プロセス、1番号、1つのルールファイル。マルチテナントの振り分けも、データベースも、開発用インスペクター以外の管理画面もありません。
 - **テンプレート管理ではない。** テンプレートを送りますが、作成も承認申請もしません。
 - **メディアの保存場所ではありません。** メディアは求めたときにダウンロードしてあなたのコードに渡します。保存や文字起こしは代わりに行いません。
-- **永続化しない。** イベントログと重複排除の記憶はメモリ上にあり、再起動で消えます。
+- **データベースではない。** `WA_STATE_FILE` は1プロセス用の JSON ファイル1つで、イベントログはメモリ上のままです。ロードバランサーの後ろで複数インスタンスを動かすには、共有ストアを自分で用意する必要があります。
 - **コンプライアンスの道具ではない。** オプトインの記録、24時間の窓、Meta の商業ルールはあなたの責任です。アプリはどこで適用されるかを説明しますが、代わりに強制はできません。
 - **Graph API のすべてではありません。** テキスト、メディアヘッダーとボタン値付きのテンプレート、メディア、返信ボタン、リスト、URL ボタン、WhatsApp Flows、商品とカタログのメッセージ、注文、連絡先カード、位置情報、リアクション、既読と入力中表示に対応します。通話、決済、グループ、管理用エンドポイント（テンプレート作成、番号登録）は未実装です。
 
@@ -174,7 +200,9 @@ flowchart TD
 - [x] メディア：受信した画像や音声をダウンロードし、アップロードして送り返す (1.2)
 - [x] インタラクティブな返信：ボタンとリスト、受信と送信 (1.2)
 - [x] ヘッダーパラメータと URL ボタンを持つ2つ目のテンプレート形状 (1.3)
-- [ ] イベントログと重複排除の記憶のための任意の SQLite 保存
+- [x] 再起動しても残る状態：重複排除、24時間ウィンドウ、配信停止、セッション、配信状況を1つの JSON ファイルに（1.4）
+- [x] ライブラリとしての利用、TypeScript の型と Express・Fetch API ルート用のアダプター（1.4）
+- [ ] 複数インスタンス向けの SQLite または Redis ストア
 - [ ] アプリの前で TLS を終端する `docker compose up` の経路
 - [x] テキスト照合だけでなく小さな返信メニューから読むルール (1.2)
 
@@ -183,7 +211,7 @@ flowchart TD
 ## コントリビュート
 
 ```bash
-npm test          # 105件、1秒ほど
+npm test          # 119件、2秒ほど
 npm run mock      # アプリとインスペクターが http://127.0.0.1:3000
 npm run bench     # この README の数値を測り直す
 ```

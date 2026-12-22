@@ -242,12 +242,65 @@ await app.client.sendTemplate('15551234567', {
 A header is either text parameters or media, not both; Meta takes no caption on a template header; a coupon is up to 20
 characters; button indexes are 0 to 9 and must match the buttons as they are in the approved template.
 
+## Delivery status, opt-outs and sessions
+
+Every message the app sends is recorded against the id Meta returned. Meta's status webhooks move it from `sent` to
+`delivered` to `read`, never backwards, or to `failed` with Meta's code and what that code means:
+
+```bash
+curl -s http://127.0.0.1:3000/api/messages/wamid.XXXX
+```
+
+In mock mode the ticks arrive by themselves a quarter of a second apart (`WA_MOCK_STATUSES=false` turns that off), and
+`POST /mock/status` with `{ "messageId": "...", "status": "failed", "code": 131026 }` plays a failure, so you can see
+what the inspector and the log show for it.
+
+A customer who writes "stop", "unsubscribe", "إلغاء" or another word in `WA_OPT_OUT_KEYWORDS` is marked as opted out and
+answered once with `WA_OPT_OUT_REPLY`; your handler and the rules never see that message. From then on a template to that
+number is refused with `409`. "start" (or `WA_OPT_IN_KEYWORDS`) undoes it. This is a convenience, not your opt-in record:
+keeping proof that someone agreed to hear from you is still yours to do.
+
+For a conversation with steps, `ctx.session` in `onMessage` is an object per customer. Change it and it is saved after
+the message; it expires after `WA_SESSION_TTL` seconds (a day by default), and `ctx.endSession()` clears it:
+
+```js
+export async function onMessage(message, { session, endSession }) {
+  if (session.step === 'ask-name') {
+    session.name = message.text; session.step = 'done';
+    return { kind: 'text', text: `Thanks, ${session.name}` };
+  }
+}
+```
+
+All of this lives in memory unless `WA_STATE_FILE` is set. With `WA_STATE_FILE=data/state.json` the dedupe memory, the
+24-hour windows, opt-outs, sessions and delivery status are written to that file a moment after they change and when the
+app stops, through a temporary file and a rename, with permissions for the owner only. A file that does not parse stops
+the app at start-up with the path in the error, rather than silently starting empty.
+
+## Using it inside your own server
+
+Install it from GitHub in your project (`npm install github:Saferico/whatsapp-cloud-api-starter`), then:
+
+```js
+import { buildConfig, createApp } from 'whatsapp-cloud-api-starter';
+const bot = await createApp(buildConfig(process.env));
+```
+
+- **Express or `node:http`:** `bot.handle(req, res)` is the app's request handler. Mount it before any body parser,
+  because the signature is checked on the raw bytes. See `examples/express.mjs`.
+- **A Fetch-API route (Next.js and the like):** `createFetchHandler(bot, { basePath: '/api/whatsapp' })` returns a
+  function from `Request` to `Response`. It waits for the replies to go out before it returns, or hands that wait to
+  `ctx.waitUntil` when the platform gives you one. See `examples/nextjs-route.mjs`.
+- **TypeScript:** `index.d.ts` describes every export, the config, the parsed message and the reply kinds. CI compiles
+  `typecheck/usage.ts` against it, so a change that breaks the types fails the build.
+
 ## Sending from your own systems
 
 `POST /api/messages` takes `{ "to": "15551234567", "message": { "kind": ..., ... } }` with any kind from the table
 above. A bad message is a `400` with the reason. When the app has seen that customer and knows their 24-hour window
 closed, a free-form message is a `409` that tells you to send a template instead; the app only knows the windows of
-people who wrote to it since it started, so for anyone else Meta decides. When Meta throttles a send, the client waits
+people who wrote to it since it started (or, with `WA_STATE_FILE`, since the file was created), so for anyone else
+Meta decides. A failed send answers with Meta's code and a `hint` that says what to do. When Meta throttles a send, the client waits
 for `Retry-After` and tries again, up to `WA_MAX_RETRIES` times (2 by default).
 
 ## Going live
@@ -298,7 +351,16 @@ payload if you want to route several numbers through one process yourself.
 rather than a rule that silently never matches.
 
 **What happens if the same message arrives twice?**
-Meta retries. The app remembers message ids for `WA_DEDUPE_TTL` seconds (600 by default) and answers once.
+Meta retries. The app remembers message ids for `WA_DEDUPE_TTL` seconds (600 by default) and answers once. With
+`WA_STATE_FILE` set it remembers them across a restart too.
+
+**What does Meta's error 131047 (or any other code) mean?**
+`explainError(131047)` answers in English, and `explainError(131047, { lang: 'ar' })` in Arabic. The same text is in
+the `GraphError` message, in the `hint` of an API error and in the log line of a delivery that failed.
+
+**Can I run several copies behind a load balancer?**
+Not with the built-in state: `WA_STATE_FILE` is for one process. Each copy would answer the same retry once and keep
+its own sessions. A shared SQLite or Redis store is on the roadmap, not in this release.
 
 ## Troubleshooting
 

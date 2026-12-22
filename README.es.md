@@ -4,10 +4,10 @@
 
 **Un bot de WhatsApp Cloud API que ves funcionando en un minuto: webhook, comprobación de firma, llamada de envío, una plantilla y reglas en un archivo JSON.**
 
-[![version](https://img.shields.io/badge/version-1.3.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.3.0)
+[![version](https://img.shields.io/badge/version-1.4.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.4.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-105%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-119%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
 ![rules](https://img.shields.io/badge/rules-14-2ea44f)
 
@@ -38,7 +38,7 @@ Abre <http://127.0.0.1:3000> y escribe un mensaje. Node 20 o superior, sin paso 
 | --- | --- |
 | <img src="docs/screenshot-inspector.png" width="460" alt="El inspector con la conversación y el registro de eventos al lado"> | **El inspector.** `npm run mock` y escribe como el cliente. Cada mensaje llega como webhook firmado, la regla que coincidió aparece nombrada en la línea, y la respuesta del chat es el cuerpo que recibió realmente la llamada a Graph. La última línea es un webhook real sin firma, rechazado por la comprobación. |
 | <img src="docs/screenshot-template.png" width="300" alt="El registro en el envío de la plantilla, con su carga JSON"> | **Una plantilla, de principio a fin.** «order status» coincide con la regla de plantilla, y la carga que envió la aplicación es `order_update` en `en_US` con sus tres parámetros de cuerpo rellenados desde el mensaje y la regla. |
-| <img src="docs/screenshot-tests.png" width="460" alt="El final de la ejecución de pruebas: 105 correctas"> | **Las pruebas.** `npm test`: 105 pruebas sobre el handshake, la firma, el analizador, las reglas, el cliente de Graph, el simulador y el camino completo del webhook a la respuesta. Esto es el final de una ejecución real. |
+| <img src="docs/screenshot-tests.png" width="460" alt="El final de la ejecución de pruebas: 119 correctas"> | **Las pruebas.** `npm test`: 119 pruebas sobre el handshake, la firma, el analizador, las reglas, el cliente de Graph, el simulador y el camino completo del webhook a la respuesta. Esto es el final de una ejecución real. |
 | <img src="docs/screenshot-send.png" width="420" alt="Una terminal con npm run send y la carga exacta de Graph"> | **La llamada de envío.** `npm run send` en modo simulado imprime la petición exacta que la aplicación enviaría a Meta y después el id con el que respondió la API. No se envía nada a ningún sitio. |
 
 ## Qué incluye
@@ -60,7 +60,13 @@ Abre <http://127.0.0.1:3000> y escribe un mensaje. Node 20 o superior, sin paso 
 | 🛍️ | **Productos, catálogos y pedidos** | Un producto, una lista de hasta 30 productos y el mensaje de catálogo. El carrito que envía el cliente llega como `message.order` con sus artículos y un total por moneda, y la regla `order-received` incluida lo confirma. |
 | 👤 | **Tarjetas de contacto y plantillas más ricas** | Envía tarjetas de contacto (con `wa_id`, email y cumpleaños comprobados) y lee las que mandan los clientes. Las plantillas aceptan cabecera de imagen, vídeo o PDF y valores para botones de respuesta rápida, URL dinámica y copiar código. |
 | 🔒 | **Los secretos no van a los registros** | El token de acceso se enmascara en cada lugar donde se imprime, nunca se guarda en el registro de eventos, y `ADMIN_TOKEN` puede cerrar los dos endpoints de envío. |
-| 🧾 | **Errores sobre los que actuar** | Un envío fallido lanza un `GraphError` que conserva el estado HTTP, el `code`, el `error_subcode` y el `fbtrace_id` de Meta. |
+| 🧾 | **Los errores de Meta, explicados** | Un envío fallido lanza un `GraphError` que conserva el estado HTTP, el `code`, el `error_subcode` y el `fbtrace_id` de Meta, y añade qué significa el código y qué hacer: unos 50 códigos, en inglés y árabe (`explainError(code, { lang: 'ar' })`). La misma explicación aparece en la respuesta de la API y en el registro de una entrega fallida. |
+| ✅ | **Estado de entrega de cada mensaje** | Los webhooks `sent`, `delivered`, `read` y `failed` de Meta se guardan por id de mensaje, sin retroceder nunca, y `GET /api/messages/:id` responde dónde está un mensaje. En modo simulado las marcas llegan solas, `POST /mock/status` simula un fallo y el inspector muestra 🕓 ✓ ✓✓ y ✗ con el motivo. |
+| 💾 | **Estado que sobrevive a un reinicio** | `WA_STATE_FILE=data/state.json` guarda la memoria de duplicados, las ventanas de 24 horas, las bajas, las sesiones y el estado de entrega en un archivo JSON, escrito en un archivo temporal y renombrado para que un fallo nunca deje medio archivo. Sin él todo sigue en memoria, como antes. |
+| 🙅 | **STOP y START incluidos** | "stop", "unsubscribe", "إلغاء" y el resto de `WA_OPT_OUT_KEYWORDS` dan de baja el número y responden una vez, antes de que tu código o las reglas vean el mensaje; una plantilla a ese número se rechaza con `409` hasta que el cliente escriba "start". |
+| 🗣️ | **Sesiones para conversaciones por pasos** | `ctx.session` en `onMessage` es un objeto por cliente que se guarda tras cada mensaje y caduca tras `WA_SESSION_TTL` segundos (un día por defecto); `ctx.endSession()` lo borra. |
+| 🚦 | **Envíos espaciados bajo el límite de Meta** | `WA_MAX_SENDS_PER_SECOND` (20 en modo real) espacia las llamadas para que una ráfaga no choque con el límite de Meta, y el reintento cubre también los códigos 2 y 131016, que Meta documenta como temporales. |
+| 📦 | **Una biblioteca, con tipos** | `npm install github:Saferico/whatsapp-cloud-api-starter` y luego `import { createApp } from 'whatsapp-cloud-api-starter'`. `app.handle` monta el bot en Express o cualquier servidor `node:http`, `createFetchHandler(app)` responde una ruta Fetch API como un route handler de Next.js, e `index.d.ts` trae tipos TypeScript escritos a mano que la CI compila contra uso real. Ejemplos en `examples/express.mjs` y `examples/nextjs-route.mjs`. |
 | ⚙️ | **Sin dependencias** | `node:http`, `node:crypto`, `node:test`. `package.json` tiene `dependencies` y `devDependencies` vacías. |
 
 ## Números medidos
@@ -69,13 +75,13 @@ Cada número de abajo se midió sobre este árbol, en la máquina indicada bajo 
 
 | Qué | Número | Cómo se midió |
 | --- | --- | --- |
-| Suite de pruebas | **105 pruebas, 1,20 s** | `npm test`, el tiempo del propio ejecutor de pruebas de Node |
-| Arranque en frío hasta el primer `200` | **127,2 ms** (mediana de 5) | `node src/server.js --mock` en un proceso nuevo, consultando `/health` cada 2 ms; las cinco ejecuciones fueron 151,6, 127,2, 161,5, 106,0 y 125,2 ms |
-| Del webhook a la respuesta enviada | **1,6 ms** (mediana de 20) | un `POST /webhook` firmado sobre localhost, medido hasta que vuelve la respuesta, con la respuesta pasando por el simulador de Graph |
-| Coincidencia de reglas | **5,0 µs por mensaje** | `matchRule` sobre las 14 reglas incluidas, 1.000 mensajes, una pasada |
+| Suite de pruebas | **119 pruebas, 1,77 s** | `npm test`, el tiempo del propio ejecutor de pruebas de Node |
+| Arranque en frío hasta el primer `200` | **139,7 ms** (mediana de 5) | `node src/server.js --mock` en un proceso nuevo, consultando `/health` cada 2 ms; las cinco ejecuciones fueron 169,7, 139,7, 196,0, 113,4 y 134,6 ms |
+| Del webhook a la respuesta enviada | **2,3 ms** (mediana de 20) | un `POST /webhook` firmado sobre localhost, medido hasta que vuelve la respuesta, con la respuesta pasando por el simulador de Graph |
+| Coincidencia de reglas | **6,5 µs por mensaje** | `matchRule` sobre las 14 reglas incluidas, 1.000 mensajes, una pasada |
 | Reglas | **14** | contadas en `config/rules.json` |
 | Idiomas | **7** archivos README, y reglas que coinciden con texto árabe e inglés | los archivos de este repositorio |
-| Código | **2.987 líneas** en `src/` (JS y la página del inspector), 1.529 de pruebas | `cat src/*.js src/*.html \| wc -l` y `cat test/*.js \| wc -l` |
+| Código | **3.481 líneas** en `src/` (JS y la página del inspector), 1.832 de pruebas | `cat src/*.js src/*.html \| wc -l` y `cat test/*.js \| wc -l` |
 | Dependencias en ejecución | **0** | `package.json` no tiene `dependencies` ni `devDependencies`; no hay paso de instalación |
 
 Máquina: 4 vCPU Intel Xeon 2.30 GHz, 16 GB de RAM, Linux 6.18, Node 22.24.0. Las cifras de latencia son de localhost contra el simulador: por internet, el viaje de ida y vuelta hasta Meta las supera en dos o tres órdenes de magnitud.
@@ -90,16 +96,20 @@ En palabras: Meta hace POST a `/webhook`, `src/webhook.js` comprueba la firma so
 ```mermaid
 flowchart TD
   subgraph src["src"]
+    src_adapters_js["adapters.js"]
     src_app_js["app.js"]
     src_config_js["config.js"]
     src_env_js["env.js"]
+    src_errors_js["errors.js"]
     src_flows_js["flows.js"]
+    src_index_js["index.js"]
     src_inspector_html["inspector.html"]
     src_inspector_js["inspector.js"]
     src_messages_js["messages.js"]
     src_mock_graph_js["mock-graph.js"]
     src_rules_js["rules.js"]
     src_server_js["server.js"]
+    src_store_js["store.js"]
     src_webhook_js["webhook.js"]
     src_whatsapp_js["whatsapp.js"]
   end
@@ -109,19 +119,35 @@ flowchart TD
     scripts_send_template_mjs["send-template.mjs"]
     scripts_send_mjs["send.mjs"]
   end
+  src_app_js --> src_adapters_js
+  src_app_js --> src_errors_js
   src_app_js --> src_flows_js
   src_app_js --> src_inspector_js
   src_app_js --> src_messages_js
   src_app_js --> src_mock_graph_js
   src_app_js --> src_rules_js
+  src_app_js --> src_store_js
   src_app_js --> src_webhook_js
   src_app_js --> src_whatsapp_js
   src_config_js --> src_env_js
   src_config_js --> src_whatsapp_js
+  src_index_js --> src_adapters_js
+  src_index_js --> src_app_js
+  src_index_js --> src_config_js
+  src_index_js --> src_env_js
+  src_index_js --> src_errors_js
+  src_index_js --> src_flows_js
+  src_index_js --> src_messages_js
+  src_index_js --> src_mock_graph_js
+  src_index_js --> src_rules_js
+  src_index_js --> src_store_js
+  src_index_js --> src_webhook_js
+  src_index_js --> src_whatsapp_js
   src_rules_js --> src_messages_js
   src_server_js --> src_app_js
   src_server_js --> src_config_js
   src_server_js --> src_env_js
+  src_whatsapp_js --> src_errors_js
   src_whatsapp_js --> src_messages_js
   scripts_bench_mjs --> src_app_js
   scripts_bench_mjs --> src_config_js
@@ -163,7 +189,7 @@ Fuera de la ventana de atención al cliente de 24 horas, Meta rechaza el texto l
 - **No es una plataforma de bots.** Un proceso, un número, un archivo de reglas. Sin enrutado multiinquilino, sin base de datos, sin interfaz de administración más allá del inspector de desarrollo.
 - **No es un gestor de plantillas.** Envía plantillas; no las crea ni las somete a aprobación.
 - **No es un almacén de medios.** Los medios se descargan cuando los pides y se entregan a tu código; no se guarda ni se transcribe nada por ti.
-- **No es persistente.** El registro de eventos y la memoria de duplicados viven en RAM y desaparecen al reiniciar.
+- **No es una base de datos.** `WA_STATE_FILE` es un archivo JSON para un proceso, y el registro de eventos sigue en memoria. Varias instancias tras un balanceador necesitan un almacén compartido que añadas tú.
 - **No es una herramienta de cumplimiento.** Los registros de opt-in, la ventana de 24 horas y las reglas comerciales de Meta son tu responsabilidad; la aplicación explica dónde aplican pero no puede imponerlas por ti.
 - **No es toda la Graph API.** Cubre texto, plantillas con cabecera multimedia y valores de botones, medios, botones de respuesta, listas, botones de URL, WhatsApp Flows, mensajes de producto y de catálogo, pedidos, tarjetas de contacto, ubicaciones, reacciones, acuses de lectura y el indicador de escritura. Llamadas, pagos, grupos y los endpoints de gestión (crear plantillas, registrar números) no están implementados.
 
@@ -174,7 +200,9 @@ Un elemento marcado está en esta versión, con sus pruebas; uno sin marcar no s
 - [x] Medios: descargar una imagen o una nota de voz entrante, y subir y enviar una (1.2)
 - [x] Respuestas interactivas: botones y listas, entrantes y salientes (1.2)
 - [x] Una segunda forma de plantilla con parámetro de cabecera y botón de URL (1.3)
-- [ ] Almacén SQLite opcional para el registro de eventos y la memoria de duplicados
+- [x] Estado que sobrevive a un reinicio: duplicados, ventanas de 24 horas, bajas, sesiones y estado de entrega en un archivo JSON (1.4)
+- [x] Uso como biblioteca, con tipos TypeScript y adaptadores para Express y rutas Fetch API (1.4)
+- [ ] Un almacén SQLite o Redis para varias instancias de la app
 - [ ] Un camino `docker compose up` que termine TLS delante de la aplicación
 - [x] Reglas que lean de un pequeño menú de respuestas y no solo coincidan texto (1.2)
 
@@ -183,7 +211,7 @@ Una guía más larga, con un ejemplo trabajado, preguntas frecuentes y resoluci�
 ## Contribuir
 
 ```bash
-npm test          # 105 pruebas, alrededor de un segundo
+npm test          # 119 pruebas, unos dos segundos
 npm run mock      # la aplicación y el inspector en http://127.0.0.1:3000
 npm run bench     # volver a medir los números de este archivo
 ```

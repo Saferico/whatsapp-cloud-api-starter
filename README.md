@@ -4,10 +4,10 @@
 
 **A WhatsApp Cloud API bot you can watch working in one minute: webhook, signature check, text, templates, media, buttons and lists, WhatsApp Flows with the encrypted endpoint, products and orders, rules in a JSON file, and your own code when the rules are not enough.**
 
-[![version](https://img.shields.io/badge/version-1.3.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.3.0)
+[![version](https://img.shields.io/badge/version-1.4.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.4.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-105%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-119%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
 ![rules](https://img.shields.io/badge/rules-14-2ea44f)
 
@@ -38,7 +38,7 @@ Open <http://127.0.0.1:3000> and type a message. Node 20 or newer, no `npm insta
 | --- | --- |
 | <img src="docs/screenshot-inspector.png" width="460" alt="The inspector with a conversation and the event log beside it"> | **The inspector.** `npm run mock`, then type as the customer. Each message arrives as a signed webhook, the rule that matched is named on the line, and the reply shown in the chat is the body the Graph call actually received. The last line is a real unsigned webhook, refused by the signature check. |
 | <img src="docs/screenshot-template.png" width="300" alt="The event log at the template send, with its JSON payload"> | **A template, end to end.** "order status" matches the template rule, and the payload the app posted is `order_update` in `en_US` with its three body parameters filled from the message and the rule. |
-| <img src="docs/screenshot-tests.png" width="460" alt="The end of the test run: 105 passing"> | **The tests.** `npm test`: 105 tests over the handshake, the signature, the parser, the rules, every message builder against Meta's limits, media upload and download, retries, the mock, and the full webhook-to-reply path. This is the end of a real run. |
+| <img src="docs/screenshot-tests.png" width="460" alt="The end of the test run: 119 passing"> | **The tests.** `npm test`: 119 tests over the handshake, the signature, the parser, the rules, every message builder against Meta's limits, media upload and download, retries, the mock, and the full webhook-to-reply path. This is the end of a real run. |
 | <img src="docs/screenshot-send.png" width="420" alt="A terminal showing npm run send and the exact Graph payload"> | **The send call.** `npm run send` in mock mode prints the exact request the app would post to Meta, then the id the API answered with. Nothing is sent anywhere. |
 
 ## What is in it
@@ -54,7 +54,7 @@ Open <http://127.0.0.1:3000> and type a message. Node 20 or newer, no `npm insta
 | 🧩 | **Your own code next to the rules** | `WA_HANDLER=examples/handler.mjs`: an `onMessage(message, ctx)` that runs before the rules and returns replies, nothing, or lets the rules answer. The example downloads a customer's photo, reacts to it and quotes it. A handler that throws is logged and the rules answer, so nobody is left without a reply. |
 | 🧪 | **A local mock of the Graph API** | `src/mock-graph.js` answers messages, media upload, media lookup, the authenticated download and delete the way Meta does, with Meta's error for an unknown media id, so the whole path runs with no Meta app, no token and no phone number. |
 | 🖥️ | **An inspector** | A dev page that reads the app's own event log: inbound webhook, matched rule, outgoing Graph call, and the payload. Buttons and list rows in a reply are clickable and go back in as the customer's tap, and a photo can be sent in as a customer. |
-| 🔁 | **Retry-safe, both directions** | Meta retries webhooks; a message id is answered once and remembered for 10 minutes (`WA_DEDUPE_TTL`). When Meta throttles a send (`429`, codes 4, 80007, 130429), the client waits for `Retry-After` and tries again, up to `WA_MAX_RETRIES`; any other error is not retried, because the message may already be out. |
+| 🔁 | **Retry-safe, both directions** | Meta retries webhooks; a message id is answered once and remembered for 10 minutes (`WA_DEDUPE_TTL`). When Meta throttles a send (`429`, codes 2, 4, 80007, 130429, 131016), the client waits for `Retry-After` and tries again, up to `WA_MAX_RETRIES`; any other error is not retried, because the message may already be out. |
 | 🐳 | **A Dockerfile with no install step** | `docker build -t wa-starter . && docker run --env-file .env -e HOST=0.0.0.0 -p 3000:3000 wa-starter`. The image is `node:22-alpine` and this repository, running as the `node` user, with a health check on `/health`. |
 | 📝 | **WhatsApp Flows, end to end** | Send a Flow (`kind: "flow"`), receive the finished form as `message.flow.response`, and answer Meta's encrypted data endpoint at `POST /flows`: RSA-OAEP-SHA256 and AES-128-GCM with the flipped IV, the signature checked, `421` / `427` / `432` where Meta expects them, and health checks answered for you. `npm run flow-keys` makes the 2048-bit key pair and uploads the public half; `POST /mock/flow` plays Meta's part locally. |
 | 🛍️ | **Products, catalogs and orders** | Single product, a product list of up to 30 items, and the catalog message. A cart the customer sends arrives as `message.order` with its items and a total per currency, and the shipped `order-received` rule confirms it. |
@@ -63,7 +63,13 @@ Open <http://127.0.0.1:3000> and type a message. Node 20 or newer, no `npm insta
 | 🔒 | **Secrets stay out of the logs** | Every secret is masked where it is printed (at most the last 4 characters), the token is never stored in the event log, and mock mode never touches the real values in `.env`. |
 | 🛡️ | **A send API that is shut by default** | In live mode `/api/send` and `/api/send-template` refuse every call until `ADMIN_TOKEN` is set, and the token is compared in constant time. Bad input is a `400` with the reason, before anything reaches Meta. |
 | ⚡ | **Meta gets its 200 first** | The webhook answers Meta before the reply is sent, so a slow Graph call never triggers a retry. Messages to another number on the same business account are ignored. `WA_MARK_READ=true` adds blue ticks and the typing indicator. |
-| 🧾 | **Errors you can act on** | A failed send raises a `GraphError` that keeps the HTTP status, Meta's `code`, `error_subcode` and `fbtrace_id`. |
+| 🧾 | **Meta's errors, explained** | A failed send raises a `GraphError` that keeps the HTTP status, Meta's `code`, `error_subcode` and `fbtrace_id`, and adds what the code means and what to do about it: about 50 codes, in English and Arabic (`explainError(code, { lang: 'ar' })`). The same explanation is in the API's answer and in the log line of a delivery that failed. |
+| ✅ | **Delivery status for every message** | Meta's `sent`, `delivered`, `read` and `failed` webhooks are stored against the message id, never moving backwards, and `GET /api/messages/:id` answers where a message stands. In mock mode the ticks arrive by themselves, `POST /mock/status` plays a failure, and the inspector shows 🕓 ✓ ✓✓ and ✗ with the reason. |
+| 💾 | **State that survives a restart** | `WA_STATE_FILE=data/state.json` keeps the dedupe memory, the 24-hour windows, opt-outs, sessions and delivery status in one JSON file, written to a temporary file and renamed so a crash never leaves half of it. Without it everything stays in memory, as before. |
+| 🙅 | **STOP and START, built in** | "stop", "unsubscribe", "إلغاء" and the rest of `WA_OPT_OUT_KEYWORDS` mark the number as opted out and answer once, before your code or the rules see the message; a template to that number is refused with `409` until the customer writes "start". |
+| 🗣️ | **Sessions for conversations with steps** | `ctx.session` in `onMessage` is a per-customer object that is saved after each message and expires after `WA_SESSION_TTL` seconds (a day by default); `ctx.endSession()` clears it. |
+| 🚦 | **Sends paced under Meta's limit** | `WA_MAX_SENDS_PER_SECOND` (20 in live mode) spaces outgoing calls so a burst does not run into Meta's throughput limit, and the retry also covers codes 2 and 131016, which Meta documents as temporary. |
+| 📦 | **A library, with types** | `npm install github:Saferico/whatsapp-cloud-api-starter`, then `import { createApp } from 'whatsapp-cloud-api-starter'`. `app.handle` mounts the bot in Express or any `node:http` server, `createFetchHandler(app)` answers a Fetch-API route such as a Next.js route handler, and `index.d.ts` has hand-written TypeScript types that CI compiles against real usage. Examples are in `examples/express.mjs` and `examples/nextjs-route.mjs`. |
 | ⚙️ | **No dependencies** | `node:http`, `node:crypto`, `node:test`. `package.json` has empty `dependencies` and `devDependencies`. |
 
 ## Measured numbers
@@ -72,13 +78,13 @@ Every number below was measured on this tree, on the machine named under the tab
 
 | What | Number | How it was measured |
 | --- | --- | --- |
-| Test suite | **105 tests, 1.20 s** | `npm test`, the Node test runner's own timing |
-| Cold start to the first `200` | **127.2 ms** (median of 5) | `node src/server.js --mock` in a new process, polled at `/health` every 2 ms; the five runs were 151.6, 127.2, 161.5, 106.0 and 125.2 ms |
-| Webhook in to reply sent | **1.6 ms** (median of 20) | a signed `POST /webhook` over localhost, timed until the reply has gone through the mock Graph API (the `200` to Meta comes before that) |
-| Rule matching | **5.0 µs per message** | `matchRule` over the 14 shipped rules, 1,000 messages, one pass |
+| Test suite | **119 tests, 1.77 s** | `npm test`, the Node test runner's own timing |
+| Cold start to the first `200` | **139.7 ms** (median of 5) | `node src/server.js --mock` in a new process, polled at `/health` every 2 ms; the five runs were 169.7, 139.7, 196.0, 113.4 and 134.6 ms |
+| Webhook in to reply sent | **2.3 ms** (median of 20) | a signed `POST /webhook` over localhost, timed until the reply has gone through the mock Graph API (the `200` to Meta comes before that) |
+| Rule matching | **6.5 µs per message** | `matchRule` over the 14 shipped rules, 1,000 messages, one pass |
 | Rules | **14** | counted from `config/rules.json` |
 | Languages | **7** READMEs, and rules that match Arabic and English text | the files in this repository |
-| Code | **2,987 lines** in `src/` (JS and the inspector page), 1,529 of tests | `cat src/*.js src/*.html \| wc -l` and `cat test/*.js \| wc -l` |
+| Code | **3,481 lines** in `src/` (JS and the inspector page), 1,832 of tests | `cat src/*.js src/*.html \| wc -l` and `cat test/*.js \| wc -l` |
 | Runtime dependencies | **0** | `package.json` has no `dependencies` and no `devDependencies`; there is no install step |
 
 Machine: four vCPUs on an Intel Xeon at 2.30 GHz, 16 GB RAM, Linux 6.18, Node 22.24.0. The latency numbers are localhost numbers against the mock: over the internet, the round trip to Meta dominates them by two or three orders of magnitude.
@@ -93,16 +99,20 @@ In words: Meta posts to `/webhook`, `src/webhook.js` checks the signature on the
 ```mermaid
 flowchart TD
   subgraph src["src"]
+    src_adapters_js["adapters.js"]
     src_app_js["app.js"]
     src_config_js["config.js"]
     src_env_js["env.js"]
+    src_errors_js["errors.js"]
     src_flows_js["flows.js"]
+    src_index_js["index.js"]
     src_inspector_html["inspector.html"]
     src_inspector_js["inspector.js"]
     src_messages_js["messages.js"]
     src_mock_graph_js["mock-graph.js"]
     src_rules_js["rules.js"]
     src_server_js["server.js"]
+    src_store_js["store.js"]
     src_webhook_js["webhook.js"]
     src_whatsapp_js["whatsapp.js"]
   end
@@ -112,19 +122,35 @@ flowchart TD
     scripts_send_template_mjs["send-template.mjs"]
     scripts_send_mjs["send.mjs"]
   end
+  src_app_js --> src_adapters_js
+  src_app_js --> src_errors_js
   src_app_js --> src_flows_js
   src_app_js --> src_inspector_js
   src_app_js --> src_messages_js
   src_app_js --> src_mock_graph_js
   src_app_js --> src_rules_js
+  src_app_js --> src_store_js
   src_app_js --> src_webhook_js
   src_app_js --> src_whatsapp_js
   src_config_js --> src_env_js
   src_config_js --> src_whatsapp_js
+  src_index_js --> src_adapters_js
+  src_index_js --> src_app_js
+  src_index_js --> src_config_js
+  src_index_js --> src_env_js
+  src_index_js --> src_errors_js
+  src_index_js --> src_flows_js
+  src_index_js --> src_messages_js
+  src_index_js --> src_mock_graph_js
+  src_index_js --> src_rules_js
+  src_index_js --> src_store_js
+  src_index_js --> src_webhook_js
+  src_index_js --> src_whatsapp_js
   src_rules_js --> src_messages_js
   src_server_js --> src_app_js
   src_server_js --> src_config_js
   src_server_js --> src_env_js
+  src_whatsapp_js --> src_errors_js
   src_whatsapp_js --> src_messages_js
   scripts_bench_mjs --> src_app_js
   scripts_bench_mjs --> src_config_js
@@ -168,7 +194,7 @@ Outside the 24-hour customer service window a free-form text is refused by Meta.
 - **Not a bot platform.** One process, one phone number, one rules file. No multi-tenant routing, no database, no admin UI beyond the dev inspector.
 - **Not a template manager.** It sends templates; it does not create or submit them for approval.
 - **Not a media store.** Media is downloaded on request and handed to your code; nothing is stored or transcribed for you.
-- **Not persistent.** The event log and the dedupe memory live in RAM and are gone on restart.
+- **Not a database.** `WA_STATE_FILE` is one JSON file for one process, and the event log stays in memory. Several instances behind a load balancer need a shared store that you add.
 - **Not a compliance tool.** Opt-in records, the 24-hour window and Meta's commerce rules are your responsibility; the app explains where they apply but cannot enforce them for you.
 - **Not all of the Graph API.** It covers text, templates with media headers and button values, media, reply buttons, lists, CTA URL buttons, WhatsApp Flows, product and catalog messages, orders, contact cards, locations, reactions, read receipts and the typing indicator. Calling, payments, groups and the business management endpoints (creating templates, registering numbers) are not implemented.
 
@@ -180,7 +206,9 @@ A ticked item is in this release, with its tests; an unticked one is not claimed
 - [x] Interactive replies: buttons and lists, inbound and outbound (1.2)
 - [x] Rules that answer a tapped menu by id instead of only matching text (1.2)
 - [x] A second template shape with a header parameter and a URL button (1.3)
-- [ ] Optional SQLite store for the event log and the dedupe memory
+- [x] State that survives a restart: dedupe, 24-hour windows, opt-outs, sessions and delivery status in one JSON file (1.4)
+- [x] Use it as a library, with TypeScript types and adapters for Express and Fetch-API routes (1.4)
+- [ ] A SQLite or Redis store for several instances of the app
 - [ ] A `docker compose up` path that terminates TLS in front of the app
 - [x] WhatsApp Flows and product messages (1.3)
 
@@ -189,7 +217,7 @@ A longer guide, with a worked example, the FAQ and troubleshooting, is in [docs/
 ## Contributing
 
 ```bash
-npm test          # 105 tests, about a second
+npm test          # 119 tests, about two seconds
 npm run mock      # the app and the inspector on http://127.0.0.1:3000
 npm run bench     # re-measure the numbers in this README
 ```

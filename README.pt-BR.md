@@ -4,10 +4,10 @@
 
 **Um bot de WhatsApp Cloud API que você vê funcionando em um minuto: webhook, verificação de assinatura, chamada de envio, um template e regras em um arquivo JSON.**
 
-[![version](https://img.shields.io/badge/version-1.3.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.3.0)
+[![version](https://img.shields.io/badge/version-1.4.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.4.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-105%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-119%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
 ![rules](https://img.shields.io/badge/rules-14-2ea44f)
 
@@ -38,7 +38,7 @@ Abra <http://127.0.0.1:3000> e digite uma mensagem. Node 20 ou mais novo, sem pa
 | --- | --- |
 | <img src="docs/screenshot-inspector.png" width="460" alt="O inspetor com a conversa e o registro de eventos ao lado"> | **O inspetor.** `npm run mock` e digite como o cliente. Cada mensagem chega como webhook assinado, a regra que casou aparece nomeada na linha, e a resposta no chat é o corpo que a chamada ao Graph recebeu de fato. A última linha é um webhook real sem assinatura, recusado pela verificação. |
 | <img src="docs/screenshot-template.png" width="300" alt="O registro no envio do template, com seu payload JSON"> | **Um template, de ponta a ponta.** "order status" casa com a regra de template, e o payload que o app enviou é `order_update` em `en_US` com seus três parâmetros de corpo preenchidos pela mensagem e pela regra. |
-| <img src="docs/screenshot-tests.png" width="460" alt="O fim da execução dos testes: 105 passando"> | **Os testes.** `npm test`: 105 testes sobre o handshake, a assinatura, o analisador, as regras, o cliente do Graph, o simulador e o caminho completo do webhook à resposta. Este é o fim de uma execução real. |
+| <img src="docs/screenshot-tests.png" width="460" alt="O fim da execução dos testes: 119 passando"> | **Os testes.** `npm test`: 119 testes sobre o handshake, a assinatura, o analisador, as regras, o cliente do Graph, o simulador e o caminho completo do webhook à resposta. Este é o fim de uma execução real. |
 | <img src="docs/screenshot-send.png" width="420" alt="Um terminal com npm run send e o payload exato do Graph"> | **A chamada de envio.** `npm run send` no modo simulado imprime a requisição exata que o app enviaria à Meta e depois o id que a API respondeu. Nada é enviado a lugar nenhum. |
 
 ## O que tem dentro
@@ -60,7 +60,13 @@ Abra <http://127.0.0.1:3000> e digite uma mensagem. Node 20 ou mais novo, sem pa
 | 🛍️ | **Produtos, catálogos e pedidos** | Um produto, uma lista de até 30 produtos e a mensagem de catálogo. O carrinho que o cliente envia chega como `message.order` com os itens e um total por moeda, e a regra `order-received` incluída o confirma. |
 | 👤 | **Cartões de contato e templates mais ricos** | Envie cartões de contato (com `wa_id`, email e aniversário conferidos) e leia os que os clientes enviam. Templates aceitam cabeçalho de imagem, vídeo ou PDF e valores para botões de resposta rápida, URL dinâmica e copiar código. |
 | 🔒 | **Segredos fora dos logs** | O token de acesso é mascarado em todo lugar onde é impresso, nunca vai para o registro de eventos, e `ADMIN_TOKEN` pode trancar os dois endpoints de envio. |
-| 🧾 | **Erros acionáveis** | Um envio que falha lança um `GraphError` que mantém o status HTTP, o `code`, o `error_subcode` e o `fbtrace_id` da Meta. |
+| 🧾 | **Os erros da Meta, explicados** | Um envio que falha lança um `GraphError` que mantém o status HTTP, o `code`, o `error_subcode` e o `fbtrace_id` da Meta, e acrescenta o que o código significa e o que fazer: cerca de 50 códigos, em inglês e árabe (`explainError(code, { lang: 'ar' })`). A mesma explicação aparece na resposta da API e no registro de uma entrega que falhou. |
+| ✅ | **Status de entrega de cada mensagem** | Os webhooks `sent`, `delivered`, `read` e `failed` da Meta são guardados pelo id da mensagem, sem nunca voltar atrás, e `GET /api/messages/:id` responde onde a mensagem está. No modo simulado os tiques chegam sozinhos, `POST /mock/status` simula uma falha e o inspetor mostra 🕓 ✓ ✓✓ e ✗ com o motivo. |
+| 💾 | **Estado que sobrevive a um reinício** | `WA_STATE_FILE=data/state.json` guarda a memória de duplicados, as janelas de 24 horas, os descadastros, as sessões e o status de entrega em um arquivo JSON, escrito em um arquivo temporário e renomeado para que uma falha nunca deixe meio arquivo. Sem ele tudo fica em memória, como antes. |
+| 🙅 | **STOP e START embutidos** | "stop", "unsubscribe", "إلغاء" e o resto de `WA_OPT_OUT_KEYWORDS` descadastram o número e respondem uma vez, antes que seu código ou as regras vejam a mensagem; um template para esse número é recusado com `409` até o cliente escrever "start". |
+| 🗣️ | **Sessões para conversas em etapas** | `ctx.session` em `onMessage` é um objeto por cliente salvo após cada mensagem, que expira após `WA_SESSION_TTL` segundos (um dia por padrão); `ctx.endSession()` o apaga. |
+| 🚦 | **Envios espaçados abaixo do limite da Meta** | `WA_MAX_SENDS_PER_SECOND` (20 no modo real) espaça as chamadas para que uma rajada não bata no limite da Meta, e a nova tentativa cobre também os códigos 2 e 131016, que a Meta documenta como temporários. |
+| 📦 | **Uma biblioteca, com tipos** | `npm install github:Saferico/whatsapp-cloud-api-starter` e depois `import { createApp } from 'whatsapp-cloud-api-starter'`. `app.handle` monta o bot no Express ou em qualquer servidor `node:http`, `createFetchHandler(app)` responde uma rota Fetch API como um route handler do Next.js, e `index.d.ts` traz tipos TypeScript escritos à mão que a CI compila contra uso real. Exemplos em `examples/express.mjs` e `examples/nextjs-route.mjs`. |
 | ⚙️ | **Sem dependências** | `node:http`, `node:crypto`, `node:test`. O `package.json` tem `dependencies` e `devDependencies` vazios. |
 
 ## Números medidos
@@ -69,13 +75,13 @@ Cada número abaixo foi medido nesta árvore, na máquina indicada sob a tabela.
 
 | O que | Número | Como foi medido |
 | --- | --- | --- |
-| Suíte de testes | **105 testes, 1,20 s** | `npm test`, o tempo do próprio executor de testes do Node |
-| Início a frio até o primeiro `200` | **127,2 ms** (mediana de 5) | `node src/server.js --mock` em um processo novo, consultando `/health` a cada 2 ms; as cinco execuções foram 151,6, 127,2, 161,5, 106,0 e 125,2 ms |
-| Do webhook à resposta enviada | **1,6 ms** (mediana de 20) | um `POST /webhook` assinado em localhost, medido até a resposta voltar, com a resposta passando pelo simulador do Graph |
-| Casamento de regras | **5,0 µs por mensagem** | `matchRule` sobre as 14 regras incluídas, 1.000 mensagens, uma passada |
+| Suíte de testes | **119 testes, 1,77 s** | `npm test`, o tempo do próprio executor de testes do Node |
+| Início a frio até o primeiro `200` | **139,7 ms** (mediana de 5) | `node src/server.js --mock` em um processo novo, consultando `/health` a cada 2 ms; as cinco execuções foram 169,7, 139,7, 196,0, 113,4 e 134,6 ms |
+| Do webhook à resposta enviada | **2,3 ms** (mediana de 20) | um `POST /webhook` assinado em localhost, medido até a resposta voltar, com a resposta passando pelo simulador do Graph |
+| Casamento de regras | **6,5 µs por mensagem** | `matchRule` sobre as 14 regras incluídas, 1.000 mensagens, uma passada |
 | Regras | **14** | contadas em `config/rules.json` |
 | Idiomas | **7** arquivos README, e regras que casam com texto em árabe e inglês | os arquivos deste repositório |
-| Código | **2.987 linhas** em `src/` (JS e a página do inspetor), 1.529 de testes | `cat src/*.js src/*.html \| wc -l` e `cat test/*.js \| wc -l` |
+| Código | **3.481 linhas** em `src/` (JS e a página do inspetor), 1.832 de testes | `cat src/*.js src/*.html \| wc -l` e `cat test/*.js \| wc -l` |
 | Dependências em execução | **0** | o `package.json` não tem `dependencies` nem `devDependencies`; não há passo de instalação |
 
 Máquina: 4 vCPU Intel Xeon 2.30 GHz, 16 GB de RAM, Linux 6.18, Node 22.24.0. Os números de latência são de localhost contra o simulador: na internet, a ida e volta até a Meta os supera em duas ou três ordens de grandeza.
@@ -90,16 +96,20 @@ Em palavras: a Meta faz POST em `/webhook`, `src/webhook.js` confere a assinatur
 ```mermaid
 flowchart TD
   subgraph src["src"]
+    src_adapters_js["adapters.js"]
     src_app_js["app.js"]
     src_config_js["config.js"]
     src_env_js["env.js"]
+    src_errors_js["errors.js"]
     src_flows_js["flows.js"]
+    src_index_js["index.js"]
     src_inspector_html["inspector.html"]
     src_inspector_js["inspector.js"]
     src_messages_js["messages.js"]
     src_mock_graph_js["mock-graph.js"]
     src_rules_js["rules.js"]
     src_server_js["server.js"]
+    src_store_js["store.js"]
     src_webhook_js["webhook.js"]
     src_whatsapp_js["whatsapp.js"]
   end
@@ -109,19 +119,35 @@ flowchart TD
     scripts_send_template_mjs["send-template.mjs"]
     scripts_send_mjs["send.mjs"]
   end
+  src_app_js --> src_adapters_js
+  src_app_js --> src_errors_js
   src_app_js --> src_flows_js
   src_app_js --> src_inspector_js
   src_app_js --> src_messages_js
   src_app_js --> src_mock_graph_js
   src_app_js --> src_rules_js
+  src_app_js --> src_store_js
   src_app_js --> src_webhook_js
   src_app_js --> src_whatsapp_js
   src_config_js --> src_env_js
   src_config_js --> src_whatsapp_js
+  src_index_js --> src_adapters_js
+  src_index_js --> src_app_js
+  src_index_js --> src_config_js
+  src_index_js --> src_env_js
+  src_index_js --> src_errors_js
+  src_index_js --> src_flows_js
+  src_index_js --> src_messages_js
+  src_index_js --> src_mock_graph_js
+  src_index_js --> src_rules_js
+  src_index_js --> src_store_js
+  src_index_js --> src_webhook_js
+  src_index_js --> src_whatsapp_js
   src_rules_js --> src_messages_js
   src_server_js --> src_app_js
   src_server_js --> src_config_js
   src_server_js --> src_env_js
+  src_whatsapp_js --> src_errors_js
   src_whatsapp_js --> src_messages_js
   scripts_bench_mjs --> src_app_js
   scripts_bench_mjs --> src_config_js
@@ -163,7 +189,7 @@ Fora da janela de atendimento de 24 horas a Meta recusa texto livre. É para iss
 - **Não é uma plataforma de bots.** Um processo, um número, um arquivo de regras. Sem roteamento multi-inquilino, sem banco de dados, sem interface de administração além do inspetor de desenvolvimento.
 - **Não é um gerenciador de templates.** Envia templates; não cria nem submete para aprovação.
 - **Não é um armazenamento de mídia.** A mídia é baixada quando você pede e entregue ao seu código; nada é guardado ou transcrito por você.
-- **Não é persistente.** O registro de eventos e a memória de duplicados ficam na RAM e somem ao reiniciar.
+- **Não é um banco de dados.** `WA_STATE_FILE` é um arquivo JSON para um processo, e o registro de eventos fica em memória. Várias instâncias atrás de um balanceador precisam de um armazenamento compartilhado que você adiciona.
 - **Não é uma ferramenta de conformidade.** Registros de opt-in, a janela de 24 horas e as regras comerciais da Meta são sua responsabilidade; o app explica onde se aplicam mas não pode impô-las por você.
 - **Não é toda a Graph API.** Cobre texto, templates com cabeçalho de mídia e valores de botões, mídia, botões de resposta, listas, botões de URL, WhatsApp Flows, mensagens de produto e de catálogo, pedidos, cartões de contato, localizações, reações, confirmações de leitura e o indicador de digitação. Chamadas, pagamentos, grupos e os endpoints de gestão (criar templates, registrar números) não estão implementados.
 
@@ -174,7 +200,9 @@ Um item marcado está nesta versão, com seus testes; um sem marca não é dado 
 - [x] Mídia: baixar uma imagem ou mensagem de voz recebida e enviar uma de volta (1.2)
 - [x] Respostas interativas: botões e listas, recebendo e enviando (1.2)
 - [x] Um segundo formato de template com parâmetro de cabeçalho e botão de URL (1.3)
-- [ ] Armazenamento SQLite opcional para o registro de eventos e a memória de duplicados
+- [x] Estado que sobrevive a um reinício: duplicados, janelas de 24 horas, descadastros, sessões e status de entrega em um arquivo JSON (1.4)
+- [x] Uso como biblioteca, com tipos TypeScript e adaptadores para Express e rotas Fetch API (1.4)
+- [ ] Um armazenamento SQLite ou Redis para várias instâncias do app
 - [ ] Um caminho `docker compose up` que termina TLS na frente do app
 - [x] Regras que leem de um pequeno menu de respostas em vez de só casar texto (1.2)
 
@@ -183,7 +211,7 @@ Um guia mais longo, com exemplo trabalhado, perguntas frequentes e solução de 
 ## Contribuindo
 
 ```bash
-npm test          # 105 testes, cerca de um segundo
+npm test          # 119 testes, cerca de dois segundos
 npm run mock      # o app e o inspetor em http://127.0.0.1:3000
 npm run bench     # medir de novo os números deste arquivo
 ```

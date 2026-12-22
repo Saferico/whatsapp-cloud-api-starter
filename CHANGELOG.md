@@ -2,6 +2,31 @@
 
 Every version below is on `main`, with the tests that cover it. The README's version badge points at the tag.
 
+## 1.4
+
+What a bot needs once real customers write to it, and a way to use it inside a server you already run. Still no install step.
+
+- **Meta's error codes, explained:** about 50 codes with what went wrong and what to do, in English and Arabic
+  (`explainError`). `GraphError` carries `hint` and `title`, the send APIs answer with the hint, and a failed delivery's
+  log line says why.
+- **Delivery status:** every sent message is recorded, Meta's `sent` / `delivered` / `read` / `failed` webhooks update it
+  (never backwards, `failed` sticks), and `GET /api/messages/:id` answers where it stands. In mock mode the statuses
+  arrive by themselves, `POST /mock/status` plays any status or failure, and the inspector shows the ticks.
+- **State that survives a restart:** `WA_STATE_FILE` keeps the dedupe memory, 24-hour windows, opt-outs, sessions and
+  delivery status in one JSON file, written atomically with owner-only permissions. A broken file stops start-up with
+  its path instead of silently starting empty.
+- **STOP and START:** opt-out keywords in English and Arabic (`WA_OPT_OUT_KEYWORDS`, `WA_OPT_IN_KEYWORDS`) are answered
+  before your code and the rules; templates to an opted-out number are refused with `409`.
+- **Sessions:** `ctx.session` and `ctx.endSession()` in `onMessage`, expiring after `WA_SESSION_TTL`.
+- **Pacing and retries:** `WA_MAX_SENDS_PER_SECOND` (20 in live mode) spaces outgoing calls; codes 2 and 131016 are
+  now retried as temporary.
+- **A library:** `import { createApp } from 'whatsapp-cloud-api-starter'`, `app.handle` for Express and `node:http`,
+  `createFetchHandler` for Fetch-API routes such as Next.js, and hand-written TypeScript types in `index.d.ts` that CI
+  compiles against `typecheck/usage.ts`. Examples for Express and Next.js.
+- The mock's own webhooks (inbound, statuses, Flows) are delivered in process, signed, through the same handler Meta
+  calls, instead of over a second HTTP connection.
+- 14 shipped rules, 119 tests, still zero dependencies.
+
 ## 1.3
 
 The rest of the gap to whatsapp-api-js: Flows, commerce and contact cards, still with no install step.

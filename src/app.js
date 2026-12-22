@@ -7,6 +7,9 @@ import { summarize } from './messages.js';
 import { GraphError, ValidationError, WhatsAppClient } from './whatsapp.js';
 import { startMockGraph } from './mock-graph.js';
 import { inspectorPage } from './inspector.js';
+import { createStore } from './store.js';
+import { explainError } from './errors.js';
+import { runListener } from './adapters.js';
 import { FlowError, answerFlowRequest, decryptRequest, decryptResponseForTest, encryptRequestForTest, encryptResponse, generateFlowKeys, loadPrivateKey } from './flows.js';
 import { createPublicKey } from 'node:crypto';
 
@@ -63,6 +66,11 @@ function isLoopback(address = '') {
 
 const DEDUPE_MAX = 10000;
 
+/** "Stop", " STOP. " and "stop!" all count as the keyword stop. */
+function normalizeKeyword(text) {
+  return String(text ?? '').trim().toLowerCase().replace(/[.!؟?،,\s]+$/u, '').replace(/^[\s]+/, '');
+}
+
 /**
  * Wires the rules, the Graph client and an event log together. Everything the
  * inspector shows comes from this one log, so it cannot show something the app
@@ -79,11 +87,13 @@ const FREE_FORM = new Set(['text', 'image', 'audio', 'video', 'document', 'stick
 export async function createApp(config, { fetchImpl = globalThis.fetch, onMessage = null, onFlow = null } = {}) {
   const rules = validateRules(JSON.parse(readFileSync(config.rulesPath, 'utf8')));
 
+  const store = createStore({ path: config.stateFile ?? '', sessionTtlMs: (config.sessionTtlSeconds ?? 86400) * 1000 });
   const state = {
     startedAt: Date.now(),
     events: [],
-    seen: new Map(),
-    windows: new Map(),
+    seen: store.seen,
+    windows: store.windows,
+    store,
     counts: { received: 0, replied: 0, unmatched: 0, rejected: 0, duplicates: 0 },
     mockGraphUrl: '',
   };
@@ -115,6 +125,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     fetchImpl,
     timeoutMs: config.requestTimeoutMs,
     maxRetries: config.maxRetries ?? 2,
+    maxPerSecond: config.maxSendsPerSecond ?? 0,
   });
 
   let eventId = 0;
@@ -136,6 +147,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     }
     if (state.seen.has(messageId)) return true;
     state.seen.set(messageId, now);
+    store.touch();
     return false;
   }
 
@@ -159,8 +171,18 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     return null;
   }
 
+  async function safeDeliver(to, reply, rule) {
+    try {
+      await deliver(to, reply, { rule });
+    } catch (error) {
+      log({ direction: 'system', kind: 'error', text: `${error.name}: ${error.message}`, rule });
+    }
+  }
+
   async function deliver(to, reply, { rule = null } = {}) {
     const sent = await client.send(to, reply);
+    store.recordSent(sent.messageId, { to, kind: reply.kind });
+    if (config.mode === 'mock' && config.mockStatuses) simulateStatuses(sent.messageId, to);
     state.counts.replied += 1;
     log({
       direction: 'out',
@@ -185,14 +207,36 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     state.windows.delete(message.from);
     state.windows.set(message.from, Date.now());
     if (state.windows.size > DEDUPE_MAX) state.windows.delete(state.windows.keys().next().value);
+    store.touch();
+
+    // STOP and START are handled before anything else, so no rule or code can talk over them.
+    const keyword = (message.type === 'text' || message.type === 'button' || message.type === 'interactive') ? normalizeKeyword(message.text) : '';
+    if (keyword && config.optOutKeywords?.includes(keyword)) {
+      store.optOut(message.from, keyword);
+      log({ direction: 'in', kind: 'message', from: message.from, name: message.name, text: message.text, type: message.type, messageId: message.id, rule: 'opt-out' });
+      if (config.optOutReply) await safeDeliver(message.from, { kind: 'text', text: config.optOutReply }, 'opt-out');
+      return;
+    }
+    if (keyword && config.optInKeywords?.includes(keyword) && store.optOuts.has(message.from)) {
+      store.optIn(message.from);
+      log({ direction: 'in', kind: 'message', from: message.from, name: message.name, text: message.text, type: message.type, messageId: message.id, rule: 'opt-in' });
+      if (config.optInReply) await safeDeliver(message.from, { kind: 'text', text: config.optInReply }, 'opt-in');
+      return;
+    }
 
     let handled;
     if (onMessage) {
+      const session = store.session(message.from);
       try {
         handled = await onMessage(message, {
           client,
           config,
           log,
+          session,
+          optedOut: store.optOuts.has(message.from),
+          endSession: () => {
+            for (const key of Object.keys(session)) delete session[key];
+          },
           download: () => {
             if (!message.media) throw new ValidationError('this message carries no media');
             return client.downloadMedia(message.media.id);
@@ -204,6 +248,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
         log({ direction: 'system', kind: 'error', text: `onMessage failed, the rules answer instead: ${error.name}: ${error.message}` });
         handled = undefined;
       }
+      store.saveSession(message.from, session);
     }
 
     const rule = handled === undefined ? matchRule(rules, message) : null;
@@ -300,12 +345,17 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
       log({ direction: 'system', kind: 'ignored', messageId: message.id, text: `ignored a message to phone number id ${message.phoneNumberId}` });
     }
     for (const status of statuses) {
+      const explained = status.error ? explainError(status.error.code) : null;
+      const error = status.error
+        ? { code: status.error.code ?? null, title: status.error.title ?? explained?.title ?? '', hint: explained?.hint ?? status.error.error_data?.details ?? '' }
+        : null;
+      store.recordStatus({ id: status.id, status: status.status, recipient: status.recipient, timestamp: status.timestamp, error });
       log({
         direction: 'system',
         kind: 'status',
         messageId: status.id,
-        text: `delivery status "${status.status}" for ${status.recipient}`,
-        detail: status.error ? { error: status.error } : null,
+        text: `delivery status "${status.status}" for ${status.recipient}${error ? ` · ${error.code}: ${error.title}${error.hint ? `. ${error.hint}` : ''}` : ''}`,
+        detail: error ? { error } : null,
       });
     }
 
@@ -320,19 +370,31 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     return undefined;
   }
 
-  async function handleApiSend(req, res, kind) {
+  /** The send and status API: a bearer token when ADMIN_TOKEN is set, otherwise shut in live mode and loopback-only in mock. */
+  function authorize(req, res) {
     if (config.adminToken) {
       const header = req.headers.authorization ?? '';
       if (!sameToken(header, `Bearer ${config.adminToken}`)) {
-        return json(res, 401, { ok: false, error: 'admin token missing or wrong' });
+        json(res, 401, { ok: false, error: 'admin token missing or wrong' });
+        return false;
       }
-    } else if (config.mode === 'live') {
+      return true;
+    }
+    if (config.mode === 'live') {
       // Without a token this endpoint would let anyone who reaches the port send from
       // your business number, so live mode keeps it shut until ADMIN_TOKEN is set.
-      return json(res, 403, { ok: false, error: 'set ADMIN_TOKEN to use the send API in live mode' });
-    } else if (!isLoopback(req.socket.remoteAddress)) {
-      return json(res, 403, { ok: false, error: 'set ADMIN_TOKEN to use the send API from another machine' });
+      json(res, 403, { ok: false, error: 'set ADMIN_TOKEN to use the API in live mode' });
+      return false;
     }
+    if (!isLoopback(req.socket?.remoteAddress)) {
+      json(res, 403, { ok: false, error: 'set ADMIN_TOKEN to use the API from another machine' });
+      return false;
+    }
+    return true;
+  }
+
+  async function handleApiSend(req, res, kind) {
+    if (!authorize(req, res)) return undefined;
     const body = await readBody(req, config.bodyLimitBytes);
     let input;
     try {
@@ -351,6 +413,12 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
           ? { kind: 'template', name: input.name, language: input.language ?? 'en_US', bodyParams: input.bodyParams ?? [], headerParams: input.headerParams ?? [] }
           : input.message;
 
+    // Someone who sent STOP gets no template, which is how business-initiated messages go out.
+    const optedOut = store.optOuts.get(input.to);
+    if (message && message.kind === 'template' && optedOut) {
+      return json(res, 409, { ok: false, error: `${input.to} opted out with "${optedOut.keyword}" on ${optedOut.at}; they have to send START before you message them first again` });
+    }
+
     // The app only knows the 24-hour window of people who wrote to it since it started.
     // When it knows the window is closed, it says so instead of letting Meta refuse the send.
     const last = state.windows.get(input.to);
@@ -363,13 +431,15 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
 
     try {
       const sent = await client.send(input.to, message);
+      store.recordSent(sent.messageId, { to: input.to, kind: message.kind });
+      if (config.mode === 'mock' && config.mockStatuses) simulateStatuses(sent.messageId, input.to);
       log({ direction: 'out', kind: 'api', to: input.to, text: summarize(message), messageId: sent.messageId, detail: outDetail(message) });
       return json(res, 200, { ok: true, messageId: sent.messageId });
     } catch (error) {
       log({ direction: 'system', kind: 'error', text: `${error.name}: ${error.message}`, detail: error.body ?? null });
       // 400: the request was wrong and nothing was sent. 502: Meta refused it or could not be reached.
       const status = error instanceof ValidationError ? 400 : error instanceof GraphError ? 502 : 500;
-      return json(res, status, { ok: false, error: error.message, graph: error.body ?? null });
+      return json(res, status, { ok: false, error: error.message, ...(error.hint ? { hint: error.hint } : {}), graph: error.body ?? null });
     }
   }
 
@@ -455,15 +525,9 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
       ],
     };
 
-    const raw = Buffer.from(JSON.stringify(payload), 'utf8');
-    const response = await fetchImpl(`http://127.0.0.1:${server.address().port}/webhook`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': signBody(raw, config.appSecret) },
-      body: raw,
-    });
-    const answer = await response.json().catch(() => ({}));
+    const response = await postSignedWebhook(payload);
     await queue; // so the inspector sees the reply as soon as this call returns
-    json(res, response.status, answer);
+    json(res, response.status, response.answer);
   }
 
   async function handleFlowEndpoint(req, res) {
@@ -527,24 +591,86 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     };
     const { body, aesKey, iv } = encryptRequestForTest(request, flowPublicKey.export({ type: 'spki', format: 'pem' }));
     const rawBody = Buffer.from(JSON.stringify(body));
-    const response = await fetchImpl(`http://127.0.0.1:${server.address().port}${config.flowPath}`, {
+    const response = await runListener(listener, {
       method: 'POST',
+      url: config.flowPath,
       headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': signBody(rawBody, config.appSecret) },
       body: rawBody,
     });
-    const text = await response.text();
+    const text = response.body.toString('utf8');
     let answer = null;
     try {
-      answer = response.headers.get('content-type')?.startsWith('text/plain') ? decryptResponseForTest(text, aesKey, iv) : JSON.parse(text);
+      answer = String(response.headers['Content-Type'] ?? '').startsWith('text/plain') ? decryptResponseForTest(text, aesKey, iv) : JSON.parse(text);
     } catch {
       answer = { raw: text };
     }
     return json(res, 200, { status: response.status, request, answer });
   }
 
+  /** Posts a payload to this app's own /webhook, signed with its app secret, without a network hop. */
+  async function postSignedWebhook(payload) {
+    const raw = Buffer.from(JSON.stringify(payload), 'utf8');
+    const response = await runListener(listener, {
+      method: 'POST',
+      url: '/webhook',
+      headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': signBody(raw, config.appSecret) },
+      body: raw,
+    });
+    let answer = {};
+    try {
+      answer = JSON.parse(response.body.toString('utf8'));
+    } catch {
+      answer = {};
+    }
+    return { status: response.status, answer };
+  }
+
+  function statusPayload(messageId, recipient, status, error) {
+    return {
+      object: 'whatsapp_business_account',
+      entry: [{ id: 'mock-waba', changes: [{ field: 'messages', value: {
+        messaging_product: 'whatsapp',
+        metadata: { display_phone_number: '15550100000', phone_number_id: config.phoneNumberId },
+        statuses: [{ id: messageId, status, timestamp: String(Math.floor(Date.now() / 1000)), recipient_id: recipient, ...(error ? { errors: [error] } : {}) }],
+      } }] }],
+    };
+  }
+
+  // In mock mode, Meta's "sent", "delivered" and "read" come back as real signed status webhooks.
+  const timers = new Set();
+  function simulateStatuses(messageId, to) {
+    if (!messageId) return;
+    ['sent', 'delivered', 'read'].forEach((status, index) => {
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        postSignedWebhook(statusPayload(messageId, to, status)).catch(() => {});
+      }, 250 * (index + 1));
+      timer.unref?.();
+      timers.add(timer);
+    });
+  }
+
+  async function handleMockStatus(req, res) {
+    let input;
+    try {
+      input = JSON.parse((await readBody(req, config.bodyLimitBytes)).toString('utf8') || '{}');
+    } catch {
+      return json(res, 400, { ok: false, error: 'body is not valid JSON' });
+    }
+    const messageId = String(input.messageId ?? '');
+    const record = store.statuses.get(messageId);
+    if (!record) return json(res, 404, { ok: false, error: `no message ${messageId} was sent by this app` });
+    const status = ['sent', 'delivered', 'read', 'failed'].includes(input.status) ? input.status : 'failed';
+    const code = Number(input.code ?? 131047);
+    const known = explainError(code);
+    const error = status === 'failed' ? { code, title: known?.title ?? 'Failed', error_data: { details: known?.hint ?? '' } } : null;
+    const response = await postSignedWebhook(statusPayload(messageId, record.to, status, error));
+    return json(res, response.status, { ok: true, status: store.statuses.get(messageId) });
+  }
+
   const inspector = inspectorPage({ config, rules });
 
-  const server = createServer(async (req, res) => {
+  const listener = async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host ?? 'localhost'}`);
     try {
       if (req.method === 'GET' && url.pathname === '/health') {
@@ -589,6 +715,17 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
         return await handleMockFlow(req, res);
       }
 
+      const statusRoute = req.method === 'GET' && url.pathname.match(/^\/api\/messages\/([\w.=+-]{1,200})$/);
+      if (statusRoute) {
+        if (!authorize(req, res)) return undefined;
+        const record = store.statuses.get(statusRoute[1]);
+        return record ? json(res, 200, { ok: true, message: record }) : json(res, 404, { ok: false, error: 'no message with that id has been seen' });
+      }
+
+      if (config.mode === 'mock' && req.method === 'POST' && url.pathname === '/mock/status') {
+        return await handleMockStatus(req, res);
+      }
+
       if (req.method === 'POST' && url.pathname === '/api/messages') {
         return await handleApiSend(req, res, 'any');
       }
@@ -611,6 +748,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
           rules: inspector.rules,
           counts: state.counts,
           events: state.events.slice(-80),
+          statuses: Object.fromEntries([...store.statuses].slice(-80).map(([id, record]) => [id, { status: record.status, error: record.error ?? null }])),
           graphRequests: mockGraph ? mockGraph.requests.slice(-40) : [],
         });
       }
@@ -634,7 +772,9 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
       if (!res.headersSent) json(res, status, { ok: false, error: error.message });
       return undefined;
     }
-  });
+  };
+
+  const server = createServer(listener);
 
   return {
     config,
@@ -643,6 +783,9 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     server,
     client,
     log,
+    store,
+    /** The request handler, for mounting in Express, Fastify (raw body) or a node:http server of your own. */
+    handle: listener,
     /** Resolves once every webhook received so far has been answered. */
     idle() {
       return queue;
@@ -655,7 +798,10 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
       return this;
     },
     async stop() {
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
       await queue;
+      store.flush();
       await new Promise((resolve) => server.close(resolve));
       if (mockGraph) await mockGraph.close();
     },

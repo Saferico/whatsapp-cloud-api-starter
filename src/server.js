@@ -12,6 +12,8 @@ loadEnvFile();
 const mock = process.argv.includes('--mock');
 const config = buildConfig(process.env, { mode: mock ? 'mock' : undefined });
 config.version = pkg.version;
+// In mock mode the inspector shows sent, delivered and read ticks unless WA_MOCK_STATUSES=false.
+if (config.mode === 'mock' && config.mockStatuses === null) config.mockStatuses = true;
 
 // WA_HANDLER points at your own module. Its onMessage (or default export) runs before the rules.
 // Its onFlow, if it exports one, answers your WhatsApp Flows endpoint.
@@ -41,6 +43,7 @@ line('access token', maskSecret(config.accessToken));
 line('phone number id', config.phoneNumberId);
 line('rules', `${app.rules.length} from ${config.rulesPath}`);
 if (onMessage) line('code handler', config.handlerPath);
+line('state', config.stateFile ? `saved to ${config.stateFile}` : 'in memory (set WA_STATE_FILE to keep it across restarts)');
 if (onFlow) line('flow endpoint', `POST ${app.url}${config.flowPath}${config.mode === 'mock' ? '  (try POST /mock/flow)' : ''}`);
 if (config.mode === 'mock') {
   line('mock Graph API', app.state.mockGraphUrl);

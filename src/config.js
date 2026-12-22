@@ -30,6 +30,12 @@ function positiveInt(value, fallback, name) {
   return n;
 }
 
+/** A comma-separated list in the environment, or the defaults. An empty value turns the feature off. */
+function keywords(value, defaults) {
+  if (value === undefined) return defaults;
+  return value.split(',').map((word) => word.trim().toLowerCase()).filter(Boolean);
+}
+
 function flowPath(value) {
   const path = value || '/flows';
   if (!/^\/[A-Za-z0-9/_-]{1,100}$/.test(path) || ['/webhook', '/health', '/api', '/mock'].some((taken) => path === taken || path.startsWith(`${taken}/`))) {
@@ -104,6 +110,15 @@ export function buildConfig(env = process.env, { mode } = {}) {
     maxRetries: positiveInt(env.WA_MAX_RETRIES, 2, 'WA_MAX_RETRIES'),
     handlerPath: env.WA_HANDLER || '',
     flowPath: flowPath(env.WA_FLOW_PATH),
+    stateFile: env.WA_STATE_FILE || '',
+    sessionTtlSeconds: positiveInt(env.WA_SESSION_TTL, 86400, 'WA_SESSION_TTL'),
+    // Meta's default is 80 messages a second per number; 20 leaves room. Mock mode needs no pacing.
+    maxSendsPerSecond: positiveInt(env.WA_MAX_SENDS_PER_SECOND, chosen === 'live' ? 20 : 0, 'WA_MAX_SENDS_PER_SECOND'),
+    optOutKeywords: keywords(env.WA_OPT_OUT_KEYWORDS, ['stop', 'unsubscribe', 'إلغاء', 'الغاء', 'ايقاف', 'إيقاف']),
+    optInKeywords: keywords(env.WA_OPT_IN_KEYWORDS, ['start', 'subscribe', 'اشتراك']),
+    optOutReply: env.WA_OPT_OUT_REPLY ?? 'You will not get messages from us unless you write first. Send START to change your mind. / مش هتوصلك رسايل مننا غير لما تكتبلنا. ابعت START لو غيرت رأيك.',
+    optInReply: env.WA_OPT_IN_REPLY ?? 'Welcome back, you will get our updates again. / أهلاً بيك تاني، هتوصلك أخبارنا من جديد.',
+    mockStatuses: env.WA_MOCK_STATUSES === undefined ? null : env.WA_MOCK_STATUSES === 'true',
     // Mock mode makes its own throwaway key, so a real one is only read in live mode.
     flowPrivateKeyPem: chosen === 'live' ? flowKey(env.WA_FLOW_PRIVATE_KEY) : '',
     flowKeyPassphrase: chosen === 'live' ? env.WA_FLOW_KEY_PASSPHRASE || '' : '',

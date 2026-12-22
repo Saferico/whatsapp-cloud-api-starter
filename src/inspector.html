@@ -85,6 +85,10 @@
   .reply-buttons button:hover { background: #12382a; }
   .reply-buttons .row-desc { display: block; font-size: 11px; color: #8fb3a3; }
   .media-note { display: block; font-size: 12px; color: #8fb3a3; margin-top: 4px; }
+  .ticks { margin-left: 6px; color: #8fb3a3; }
+  .ticks.read { color: #53bdeb; }
+  .ticks.failed { color: #ff7b72; }
+  .fail-note { display: block; font-size: 12px; color: #ffb4ab; margin-top: 4px; }
   .events { flex: 1 1 auto; overflow-y: auto; padding: 8px 10px 14px; }
   .ev { display: grid; grid-template-columns: 54px 18px 1fr; gap: 8px; padding: 8px 6px; border-bottom: 1px solid #1a212b; font-size: 12.5px; }
   .ev:last-child { border-bottom: 0; }
@@ -161,6 +165,9 @@
     return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
   }
 
+  let STATUSES = {};
+  const TICKS = { accepted: '🕓', sent: '✓', delivered: '✓✓', read: '✓✓', played: '✓✓', failed: '✗' };
+
   function bubble(ev) {
     const el = document.createElement('div');
     el.className = 'bubble ' + (ev.direction === 'in' ? 'in' : 'out');
@@ -212,7 +219,21 @@
     const stamp = document.createElement('span');
     stamp.className = 'stamp';
     stamp.textContent = timeOf(ev.at) + (ev.messageId ? '  ' + ev.messageId : '');
+    const record = ev.direction === 'out' && ev.messageId ? STATUSES[ev.messageId] : null;
+    if (record) {
+      const ticks = document.createElement('span');
+      ticks.className = 'ticks ' + record.status;
+      ticks.title = record.status;
+      ticks.textContent = TICKS[record.status] || '';
+      stamp.appendChild(ticks);
+    }
     el.appendChild(stamp);
+    if (record && record.status === 'failed' && record.error) {
+      const note = document.createElement('span');
+      note.className = 'fail-note';
+      note.textContent = (record.error.code || '') + ' ' + (record.error.title || '') + (record.error.hint ? ': ' + record.error.hint : '');
+      el.appendChild(note);
+    }
     return el;
   }
 
@@ -269,6 +290,7 @@
       const newest = state.events.length ? state.events[state.events.length - 1].seq : 0;
       if (newest === lastSeq) return;
       lastSeq = newest;
+      STATUSES = state.statuses || {};
 
       thread.innerHTML = '';
       const chat = state.events.filter((e) => e.kind === 'message' || (e.direction === 'out' && e.kind !== 'api'));

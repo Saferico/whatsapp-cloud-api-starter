@@ -1,5 +1,6 @@
 /** Thin client for the WhatsApp Cloud API. No SDK, just fetch. */
 import { createHash } from 'node:crypto';
+import { explainError } from './errors.js';
 import {
   MEDIA_KINDS,
   ValidationError,
@@ -25,6 +26,10 @@ export class GraphError extends Error {
     this.subcode = subcode;
     this.fbtraceId = fbtraceId;
     this.body = body;
+    const explained = code === null ? null : explainError(code);
+    /** What Meta's code means and what to do about it, when the code is a known one. */
+    this.hint = explained?.hint ?? '';
+    this.title = explained?.title ?? '';
   }
 }
 
@@ -58,7 +63,8 @@ export function mediaKindOf(mimeType) {
 }
 
 // Throttling errors: Meta refused the request before sending anything, so trying again is safe.
-const RETRYABLE_CODES = new Set([4, 80007, 130429]);
+// 2 and 131016 are Meta saying a service was down, so the message did not go out either.
+const RETRYABLE_CODES = new Set([2, 4, 80007, 130429, 131016]);
 const MEDIA_ID = /^[\w.-]{1,200}$/;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -74,6 +80,7 @@ export class WhatsAppClient {
     maxRetries = 2,
     retryBaseMs = 500,
     maxDownloadBytes = 100 * 1024 * 1024,
+    maxPerSecond = 0,
   } = {}) {
     this.accessToken = accessToken;
     this.phoneNumberId = phoneNumberId;
@@ -84,6 +91,17 @@ export class WhatsAppClient {
     this.maxRetries = maxRetries;
     this.retryBaseMs = retryBaseMs;
     this.maxDownloadBytes = maxDownloadBytes;
+    // Sends are spaced so this client never goes faster than maxPerSecond (0: no limit).
+    this.minGapMs = maxPerSecond > 0 ? 1000 / maxPerSecond : 0;
+    this.nextSlot = 0;
+  }
+
+  async #pace() {
+    if (!this.minGapMs) return;
+    const now = Date.now();
+    const at = Math.max(now, this.nextSlot);
+    this.nextSlot = at + this.minGapMs;
+    if (at > now) await sleep(at - now);
   }
 
   get messagesUrl() {
@@ -135,7 +153,8 @@ export class WhatsAppClient {
         await sleep(wait);
         continue;
       }
-      throw new GraphError(`Graph API ${response.status}: ${error.message ?? 'request failed'}`, {
+      const known = explainError(error.code);
+      throw new GraphError(`Graph API ${response.status}: ${error.message ?? 'request failed'}${known ? ` (${known.title}: ${known.hint})` : ''}`, {
         status: response.status,
         code: error.code ?? null,
         subcode: error.error_subcode ?? null,
@@ -146,6 +165,7 @@ export class WhatsAppClient {
   }
 
   async #post(payload) {
+    await this.#pace();
     const { status, body } = await this.#graph('POST', this.messagesUrl, { json: payload });
     return { messageId: body?.messages?.[0]?.id ?? '', status, body };
   }
