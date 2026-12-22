@@ -271,6 +271,79 @@
       }
     },
     {
+      "name": "shop-contact",
+      "description": "The shop's phone number, as a contact card they can save.",
+      "match": {
+        "type": [
+          "text"
+        ],
+        "contains_any": [
+          "phone number",
+          "contact",
+          "call you",
+          "رقم",
+          "تليفون",
+          "نكلمكم"
+        ]
+      },
+      "reply": {
+        "kind": "contacts",
+        "contacts": [
+          {
+            "name": {
+              "formatted_name": "Nile Home Customer Care",
+              "first_name": "Nile Home"
+            },
+            "org": {
+              "company": "Nile Home"
+            },
+            "phones": [
+              {
+                "phone": "+15550100000",
+                "type": "WORK",
+                "wa_id": "15550100000"
+              }
+            ],
+            "urls": [
+              {
+                "url": "https://example.com",
+                "type": "WORK"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "order-received",
+      "description": "A cart sent from the catalog: confirm the items and the total, quoting the order.",
+      "match": {
+        "type": [
+          "order"
+        ],
+        "always": true
+      },
+      "reply": {
+        "kind": "text",
+        "text": "Thanks {{first_name}}, we have your order: {{order_items}} items, {{order_total}}. We will confirm delivery within the hour.",
+        "quote": true
+      }
+    },
+    {
+      "name": "flow-done",
+      "description": "A completed WhatsApp Flow (a form filled in inside the chat): thank them and say what happens next.",
+      "match": {
+        "type": [
+          "flow"
+        ],
+        "always": true
+      },
+      "reply": {
+        "kind": "text",
+        "text": "Thanks {{first_name}}, we have your answers. Someone from the team will confirm by message today."
+      }
+    },
+    {
       "name": "media-received",
       "description": "Photos, voice notes and documents: acknowledged, then a person looks.",
       "match": {

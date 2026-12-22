@@ -7,6 +7,8 @@ import { summarize } from './messages.js';
 import { GraphError, ValidationError, WhatsAppClient } from './whatsapp.js';
 import { startMockGraph } from './mock-graph.js';
 import { inspectorPage } from './inspector.js';
+import { FlowError, answerFlowRequest, decryptRequest, decryptResponseForTest, encryptRequestForTest, encryptResponse, generateFlowKeys, loadPrivateKey } from './flows.js';
+import { createPublicKey } from 'node:crypto';
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -74,7 +76,7 @@ const FREE_FORM = new Set(['text', 'image', 'audio', 'video', 'document', 'stick
  * message and can return a reply object (or an array of them) to send, null or false
  * to send nothing, or undefined to let the rules answer.
  */
-export async function createApp(config, { fetchImpl = globalThis.fetch, onMessage = null } = {}) {
+export async function createApp(config, { fetchImpl = globalThis.fetch, onMessage = null, onFlow = null } = {}) {
   const rules = validateRules(JSON.parse(readFileSync(config.rulesPath, 'utf8')));
 
   const state = {
@@ -89,6 +91,19 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
   let mockGraph = null;
   if (config.mode === 'mock') {
     mockGraph = await startMockGraph({ port: 0, host: '127.0.0.1' });
+  }
+
+  // The Flows endpoint key. Live mode reads yours from WA_FLOW_PRIVATE_KEY; mock mode makes
+  // a throwaway pair so POST /mock/flow can play Meta's part end to end.
+  let flowKey = null;
+  let flowPublicKey = null;
+  if (config.flowPrivateKeyPem) {
+    flowKey = loadPrivateKey(config.flowPrivateKeyPem, config.flowKeyPassphrase);
+    flowPublicKey = createPublicKey(flowKey);
+  } else if (config.mode === 'mock') {
+    const pair = generateFlowKeys();
+    flowKey = loadPrivateKey(pair.privateKey);
+    flowPublicKey = createPublicKey(pair.publicKey);
     state.mockGraphUrl = mockGraph.url;
   }
 
@@ -359,8 +374,27 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
   }
 
   // What a customer's message looks like inside Meta's payload, for the mock inbound route.
-  async function mockBody(type, { text, replyId, kind, caption }) {
+  async function mockBody(type, { text, replyId, kind, caption, response }) {
     if (type === 'text') return { text: { body: text } };
+    if (type === 'flow') {
+      const answers = response && typeof response === 'object' && !Array.isArray(response) ? response : { visit_date: '2027-01-09', visit_time: '11:00' };
+      return { interactive: { type: 'nfm_reply', nfm_reply: { name: 'flow', body: 'Sent', response_json: JSON.stringify({ flow_token: 'mock-flow-token', ...answers }) } } };
+    }
+    if (type === 'order') {
+      return {
+        order: {
+          catalog_id: '100000000000777',
+          text: text || '',
+          product_items: [
+            { product_retailer_id: 'SOFA-3S-GREY', quantity: 1, item_price: 9500, currency: 'EGP' },
+            { product_retailer_id: 'CUSHION-SET', quantity: 2, item_price: 450, currency: 'EGP' },
+          ],
+        },
+      };
+    }
+    if (type === 'contacts') {
+      return { contacts: [{ name: { formatted_name: text || 'Omar Saleh', first_name: 'Omar' }, phones: [{ phone: '+15550100077', type: 'MOBILE', wa_id: '15550100077' }] }] };
+    }
     if (type === 'interactive') {
       const pick = { id: replyId, title: text || replyId };
       return { interactive: kind === 'list_reply' ? { type: 'list_reply', list_reply: pick } : { type: 'button_reply', button_reply: pick } };
@@ -389,7 +423,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     const text = String(input.text ?? '');
     const name = String(input.name ?? 'Nour');
     const type = String(input.type ?? 'text');
-    if (!['text', 'interactive', 'location', 'image', 'audio', 'video', 'document', 'sticker'].includes(type)) {
+    if (!['text', 'interactive', 'location', 'image', 'audio', 'video', 'document', 'sticker', 'flow', 'order', 'contacts'].includes(type)) {
       return json(res, 400, { ok: false, error: `the mock cannot send a "${type}" message` });
     }
 
@@ -410,8 +444,8 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
                     from,
                     id: `wamid.mockin.${Date.now()}`,
                     timestamp: String(Math.floor(Date.now() / 1000)),
-                    type,
-                    ...(await mockBody(type, { text, replyId, kind: input.replyKind, caption: input.caption === undefined ? '' : String(input.caption).slice(0, 1024) })),
+                    type: type === 'flow' ? 'interactive' : type,
+                    ...(await mockBody(type, { text, replyId, kind: input.replyKind, response: input.response, caption: input.caption === undefined ? '' : String(input.caption).slice(0, 1024) })),
                   },
                 ],
               },
@@ -430,6 +464,82 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     const answer = await response.json().catch(() => ({}));
     await queue; // so the inspector sees the reply as soon as this call returns
     json(res, response.status, answer);
+  }
+
+  async function handleFlowEndpoint(req, res) {
+    const raw = await readBody(req, config.bodyLimitBytes);
+    // Meta signs every Flows endpoint request with the app secret, like the webhook.
+    const check = verifySignature(raw, req.headers['x-hub-signature-256'], config.appSecret);
+    if (!check.ok) {
+      log({ direction: 'system', kind: 'flow', text: `flow request refused: ${check.reason}` });
+      return json(res, 432, { error: check.reason });
+    }
+    if (!flowKey) {
+      return json(res, 503, { error: 'set WA_FLOW_PRIVATE_KEY to the PEM file of the key you uploaded to Meta' });
+    }
+
+    let decrypted;
+    try {
+      decrypted = decryptRequest(JSON.parse(raw.toString('utf8')), flowKey);
+    } catch (error) {
+      const status = error instanceof FlowError ? error.status : 421;
+      log({ direction: 'system', kind: 'flow', text: `flow request not decrypted (${status}): ${error.message}` });
+      return json(res, status, { error: error.message });
+    }
+
+    const { request, aesKey, iv } = decrypted;
+    let answer;
+    let status = 200;
+    try {
+      answer = await answerFlowRequest(request, onFlow);
+    } catch (error) {
+      status = error instanceof FlowError ? error.status : 500;
+      answer = error.body ?? { error_msg: status === 500 ? 'something went wrong, please try again' : error.message };
+      log({ direction: 'system', kind: 'error', text: `flow ${request.action} failed (${status}): ${error.message}` });
+    }
+    if (request.action !== 'ping') {
+      log({
+        direction: 'system',
+        kind: 'flow',
+        text: `flow ${request.action}${request.screen ? ` on ${request.screen}` : ''} → ${answer.screen ?? (status === 200 ? 'answered' : status)}`,
+        detail: { request: { action: request.action, screen: request.screen, data: request.data }, answer },
+      });
+    }
+    const text = encryptResponse(answer, aesKey, iv);
+    res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(text), 'Cache-Control': 'no-store' });
+    return res.end(text);
+  }
+
+  // Plays Meta's side against this app's own /flows: encrypt, sign, post, decrypt the answer.
+  async function handleMockFlow(req, res) {
+    let input;
+    try {
+      input = JSON.parse((await readBody(req, config.bodyLimitBytes)).toString('utf8') || '{}');
+    } catch {
+      return json(res, 400, { ok: false, error: 'body is not valid JSON' });
+    }
+    const request = {
+      version: '3.0',
+      action: String(input.action ?? 'INIT'),
+      ...(input.screen ? { screen: String(input.screen) } : {}),
+      ...(input.data && typeof input.data === 'object' ? { data: input.data } : {}),
+      flow_token: String(input.flowToken ?? 'mock-flow-token'),
+    };
+    const { body, aesKey, iv } = encryptRequestForTest(request, flowPublicKey.export({ type: 'spki', format: 'pem' }));
+    const rawBody = Buffer.from(JSON.stringify(body));
+    const response = await fetchImpl(`http://127.0.0.1:${server.address().port}${config.flowPath}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': signBody(rawBody, config.appSecret) },
+      body: rawBody,
+    });
+    const text = await response.text();
+    let answer = null;
+    try {
+      answer = response.headers.get('content-type')?.startsWith('text/plain') ? decryptResponseForTest(text, aesKey, iv) : JSON.parse(text);
+    } catch {
+      answer = { raw: text };
+    }
+    return json(res, 200, { status: response.status, request, answer });
   }
 
   const inspector = inspectorPage({ config, rules });
@@ -469,6 +579,14 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
 
       if (req.method === 'POST' && url.pathname === '/api/send-template') {
         return await handleApiSend(req, res, 'template');
+      }
+
+      if (req.method === 'POST' && url.pathname === config.flowPath) {
+        return await handleFlowEndpoint(req, res);
+      }
+
+      if (config.mode === 'mock' && req.method === 'POST' && url.pathname === '/mock/flow') {
+        return await handleMockFlow(req, res);
       }
 
       if (req.method === 'POST' && url.pathname === '/api/messages') {

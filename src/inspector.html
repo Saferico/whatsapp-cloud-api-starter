@@ -130,6 +130,9 @@
       <span class="chip">catalog</span>
       <span class="chip">where are you?</span>
       <span class="chip" data-type="image">📷 send a photo</span>
+      <span class="chip" data-type="order">🛒 send an order</span>
+      <span class="chip" data-type="flow">📝 finish a flow</span>
+      <span class="chip">your phone number?</span>
     </div>
     <form class="composer" id="composer">
       <input type="text" id="msg" placeholder="Type a message as the customer…" autocomplete="off">
@@ -237,6 +240,7 @@
       : ev.kind === 'api' ? 'api · send'
       : ev.kind === 'ignored' ? 'webhook · ignored'
       : ev.kind === 'media' ? 'code · media'
+      : ev.kind === 'flow' ? 'flows · endpoint'
       : 'system';
     body.appendChild(label);
     const text = document.createElement('div');

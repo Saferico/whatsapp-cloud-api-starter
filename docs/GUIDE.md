@@ -117,6 +117,11 @@ so a reply Meta would refuse is refused at start-up with the rule name and the l
 | `location` | `latitude`, `longitude`, optional `name`, `address` | latitude -90 to 90, longitude -180 to 180 |
 | `reaction` | `emoji` | reacts to the message that matched the rule |
 | `template` | `template: { name, language, body_params }` | lowercase names, a language code like `en_US` |
+| `flow` | `text`, `label`, `flowId` or `flowName`, optional `flowToken`, `screen`, `data`, `mode`, `action` | exactly one of `flowId` or `flowName`, a label up to 30 characters with no emoji, `data` a non-empty object |
+| `product` | `catalogId`, `productId`, optional `text`, `footer` | no header, body up to 1,024 |
+| `product_list` | `catalogId`, `header`, `text`, `sections: [{ title, productIds: [...] }]` | header required, up to 10 sections and 30 products |
+| `catalog` | `text`, optional `thumbnailProductId` | body up to 1,024 |
+| `contacts` | `contacts: [{ name: { formatted_name }, phones, emails, urls, org, addresses, birthday }]` in Meta's field names | `formatted_name` required, `wa_id` digits only, birthday `YYYY-MM-DD`, up to 257 cards |
 
 Add `"quote": true` to any reply to show it as an answer to the customer's message. Placeholders work in every text
 field: `{{first_name}}`, `{{name}}`, `{{from}}`, `{{text}}`, `{{type}}`, `{{rule}}`, `{{reply_id}}` and `{{time}}`.
@@ -169,6 +174,73 @@ Return a reply object or an array of them to send, `null` to send nothing, or `u
 the handler throws, the error is logged and the rules answer, so a bug in your code never leaves a customer without a
 reply. `examples/handler.mjs` downloads a customer's photo, reacts to it and quotes it; try it with
 `WA_HANDLER=examples/handler.mjs npm run mock` and the photo chip in the inspector.
+
+## WhatsApp Flows
+
+A Flow is a form inside the chat: dates, choices, text fields, screens. There are two halves.
+
+**Sending one and reading the answers.** Send it as any other kind:
+
+```js
+await app.client.send('15551234567', {
+  kind: 'flow', text: 'Book a showroom visit', label: 'Book a visit',
+  flowId: '1234567890', flowToken: 'visit-42', screen: 'PICK_DAY', data: { branch: 'smouha' },
+});
+```
+
+When the customer finishes, the webhook brings an `interactive` message with `message.flow` set: `response` is the
+parsed answers and `flowToken` the token you sent, which is how you tell one booking from another (Meta does not send
+the flow id back). A rule matches it with `"type": ["flow"]`; the shipped `flow-done` rule thanks the customer.
+
+**The data endpoint.** A Flow that needs your data while it runs (free slots, prices) calls your server on every step.
+Meta encrypts those calls to a key you give it, so:
+
+1. `npm run flow-keys -- --upload` makes a 2048-bit RSA pair in `keys/`, uploads the public key for your number, and
+   tells you to set `WA_FLOW_PRIVATE_KEY=keys/flow-private.pem`. Add `--passphrase` to encrypt the private key file.
+2. Export `onFlow` from your `WA_HANDLER` module. It gets `{ action, screen, data, flowToken }` for `INIT`, `BACK` and
+   `data_exchange`, and returns `{ screen, data }` for the next screen. Put `error_message` in `data` to show an error
+   on that screen. To end the Flow from the server, return `screen: "SUCCESS"` with
+   `data.extension_message_response.params`, including the `flow_token`; Meta sends those params to your webhook.
+3. Set the Flow's endpoint to `https://your-host/flows` (or `WA_FLOW_PATH`).
+
+The app checks the signature (`432` if it is wrong), decrypts with your key (`421` if it cannot, which makes Meta fetch
+the key again and retry), answers health checks and error notifications itself, and encrypts your answer back. Throw
+`FlowTokenError` from `onFlow` for a token that is used up or unknown, and Meta gets the `427` it expects.
+
+In mock mode the app makes a throwaway key and `POST /mock/flow` plays Meta: it encrypts and signs a request, calls the
+app's own endpoint, and shows the decrypted answer. With the example handler:
+
+```bash
+WA_HANDLER=examples/handler.mjs npm run mock
+curl -s -X POST localhost:3000/mock/flow -H 'content-type: application/json' \
+  -d '{"action":"data_exchange","screen":"PICK_DAY","data":{"day":"2027-01-09"}}'
+```
+
+## Products and orders
+
+With a catalog connected to your WhatsApp Business Account, send one product, a list of up to 30, or the whole catalog
+behind one button (`product`, `product_list`, `catalog` above). When a customer sends a cart, the message has
+`type: "order"` and `message.order` holds `catalogId`, the customer's note in `text`, the `items` (product, quantity,
+price, currency) and `totals`, one per currency. The shipped `order-received` rule answers with `{{order_items}}` and
+`{{order_total}}` and quotes the order; anything that needs your stock or prices belongs in `onMessage`.
+
+## Contact cards and richer templates
+
+`contacts` sends cards in Meta's own field names; a phone with a `wa_id` gets Message and Save buttons in WhatsApp, one
+without gets an Invite button. A card a customer sends arrives as `message.contacts`, with the names in `message.text`.
+
+Templates take more than text parameters:
+
+```js
+await app.client.sendTemplate('15551234567', {
+  name: 'winter_sale', language: 'ar', bodyParams: ['Nour'],
+  headerMedia: { type: 'image', link: 'https://example.com/sale.jpg' },
+  buttons: [{ type: 'copy_code', code: 'WINTER25' }, { type: 'url', index: 1, text: 'sale?ref=wa' }, { type: 'quick_reply', index: 2, payload: 'STOP_PROMOS' }],
+});
+```
+
+A header is either text parameters or media, not both; Meta takes no caption on a template header; a coupon is up to 20
+characters; button indexes are 0 to 9 and must match the buttons as they are in the approved template.
 
 ## Sending from your own systems
 

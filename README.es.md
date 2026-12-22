@@ -4,12 +4,12 @@
 
 **Un bot de WhatsApp Cloud API que ves funcionando en un minuto: webhook, comprobación de firma, llamada de envío, una plantilla y reglas en un archivo JSON.**
 
-[![version](https://img.shields.io/badge/version-1.2.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.2.0)
+[![version](https://img.shields.io/badge/version-1.3.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.3.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-88%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-105%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
-![rules](https://img.shields.io/badge/rules-11-2ea44f)
+![rules](https://img.shields.io/badge/rules-14-2ea44f)
 
 ![El inspector: tres mensajes escritos, cada uno llegando como webhook firmado, coincidiendo con una regla, y la respuesta apareciendo como el cuerpo que recibió la llamada a Graph](docs/hero.gif)
 
@@ -38,7 +38,7 @@ Abre <http://127.0.0.1:3000> y escribe un mensaje. Node 20 o superior, sin paso 
 | --- | --- |
 | <img src="docs/screenshot-inspector.png" width="460" alt="El inspector con la conversación y el registro de eventos al lado"> | **El inspector.** `npm run mock` y escribe como el cliente. Cada mensaje llega como webhook firmado, la regla que coincidió aparece nombrada en la línea, y la respuesta del chat es el cuerpo que recibió realmente la llamada a Graph. La última línea es un webhook real sin firma, rechazado por la comprobación. |
 | <img src="docs/screenshot-template.png" width="300" alt="El registro en el envío de la plantilla, con su carga JSON"> | **Una plantilla, de principio a fin.** «order status» coincide con la regla de plantilla, y la carga que envió la aplicación es `order_update` en `en_US` con sus tres parámetros de cuerpo rellenados desde el mensaje y la regla. |
-| <img src="docs/screenshot-tests.png" width="460" alt="El final de la ejecución de pruebas: 88 correctas"> | **Las pruebas.** `npm test`: 88 pruebas sobre el handshake, la firma, el analizador, las reglas, el cliente de Graph, el simulador y el camino completo del webhook a la respuesta. Esto es el final de una ejecución real. |
+| <img src="docs/screenshot-tests.png" width="460" alt="El final de la ejecución de pruebas: 105 correctas"> | **Las pruebas.** `npm test`: 105 pruebas sobre el handshake, la firma, el analizador, las reglas, el cliente de Graph, el simulador y el camino completo del webhook a la respuesta. Esto es el final de una ejecución real. |
 | <img src="docs/screenshot-send.png" width="420" alt="Una terminal con npm run send y la carga exacta de Graph"> | **La llamada de envío.** `npm run send` en modo simulado imprime la petición exacta que la aplicación enviaría a Meta y después el id con el que respondió la API. No se envía nada a ningún sitio. |
 
 ## Qué incluye
@@ -48,7 +48,7 @@ Abre <http://127.0.0.1:3000> y escribe un mensaje. Node 20 o superior, sin paso 
 | 🔌 | **Las dos mitades del webhook** | `GET /webhook` responde al handshake de verify-token con el challenge; `POST /webhook` verifica `X-Hub-Signature-256` como HMAC del cuerpo en bruto, comparado en tiempo constante. |
 | ✍️ | **Una llamada de envío** | `POST /api/send` y `npm run send` para texto libre, con la ventana de 24 horas explicada donde importa. |
 | 📨 | **Un ejemplo de plantilla** | `order_update` con tres parámetros de cuerpo: como respuesta de una regla, por `POST /api/send-template` y desde `npm run send-template`. |
-| 🧠 | **Reglas en un archivo JSON** | `config/rules.json`: 11 reglas, gana la primera coincidencia, `contains_any`, `equals_any`, `starts_with`, `regex` y `always`, filtradas por tipo de mensaje, con marcadores tipo `{{first_name}}`. Un archivo roto se rechaza con el nombre de la regla y el motivo. |
+| 🧠 | **Reglas en un archivo JSON** | `config/rules.json`: 14 reglas, gana la primera coincidencia, `contains_any`, `equals_any`, `starts_with`, `regex` y `always`, filtradas por tipo de mensaje, con marcadores tipo `{{first_name}}`. Un archivo roto se rechaza con el nombre de la regla y el motivo. |
 | 🧪 | **Un simulador local de la Graph API** | `src/mock-graph.js` responde a `POST /{version}/{phone-number-id}/messages` como lo hace Meta, así que todo el camino de envío funciona sin app de Meta, sin token y sin número de teléfono. |
 | 🖥️ | **Un inspector** | Una página de desarrollo que lee el registro de eventos de la propia aplicación: webhook entrante, regla que coincidió, llamada saliente a Graph y su carga. |
 | 🔁 | **Seguro ante reintentos** | Meta reintenta los webhooks; un id de mensaje se responde una vez y se recuerda diez minutos (`WA_DEDUPE_TTL`). |
@@ -56,6 +56,9 @@ Abre <http://127.0.0.1:3000> y escribe un mensaje. Node 20 o superior, sin paso 
 | 🔘 | **Botones, listas, enlaces, ubicaciones, reacciones** | Hasta 3 botones de respuesta, una lista de hasta 10 filas, un botón de URL, una ubicación, una reacción y una respuesta que cita el mensaje del cliente. Cada constructor de `src/messages.js` aplica los límites documentados de Meta, así que un título de botón de 21 caracteres falla antes de enviarse. |
 | 🧩 | **Tu código junto a las reglas** | `WA_HANDLER=examples/handler.mjs`: un `onMessage(message, ctx)` que corre antes de las reglas y devuelve respuestas, nada, o deja responder a las reglas. El ejemplo descarga la foto del cliente, reacciona y la cita. Si tu código lanza un error, se registra y responden las reglas. |
 | 🐳 | **Un Dockerfile sin paso de instalación** | `docker build -t wa-starter . && docker run --env-file .env -e HOST=0.0.0.0 -p 3000:3000 wa-starter`. La imagen es `node:22-alpine` y este repositorio, con el usuario `node` y un health check en `/health`. |
+| 📝 | **WhatsApp Flows, de punta a punta** | Envía un Flow (`kind: "flow"`), recibe el formulario terminado en `message.flow.response` y responde al endpoint de datos cifrado de Meta en `POST /flows`: RSA-OAEP-SHA256 y AES-128-GCM con el IV invertido, firma comprobada, `421` / `427` / `432` donde Meta los espera y health checks respondidos por ti. `npm run flow-keys` crea el par de claves de 2048 bits y sube la pública; `POST /mock/flow` hace de Meta en local. |
+| 🛍️ | **Productos, catálogos y pedidos** | Un producto, una lista de hasta 30 productos y el mensaje de catálogo. El carrito que envía el cliente llega como `message.order` con sus artículos y un total por moneda, y la regla `order-received` incluida lo confirma. |
+| 👤 | **Tarjetas de contacto y plantillas más ricas** | Envía tarjetas de contacto (con `wa_id`, email y cumpleaños comprobados) y lee las que mandan los clientes. Las plantillas aceptan cabecera de imagen, vídeo o PDF y valores para botones de respuesta rápida, URL dinámica y copiar código. |
 | 🔒 | **Los secretos no van a los registros** | El token de acceso se enmascara en cada lugar donde se imprime, nunca se guarda en el registro de eventos, y `ADMIN_TOKEN` puede cerrar los dos endpoints de envío. |
 | 🧾 | **Errores sobre los que actuar** | Un envío fallido lanza un `GraphError` que conserva el estado HTTP, el `code`, el `error_subcode` y el `fbtrace_id` de Meta. |
 | ⚙️ | **Sin dependencias** | `node:http`, `node:crypto`, `node:test`. `package.json` tiene `dependencies` y `devDependencies` vacías. |
@@ -66,13 +69,13 @@ Cada número de abajo se midió sobre este árbol, en la máquina indicada bajo 
 
 | Qué | Número | Cómo se midió |
 | --- | --- | --- |
-| Suite de pruebas | **88 pruebas, 0,77 s** | `npm test`, el tiempo del propio ejecutor de pruebas de Node |
-| Arranque en frío hasta el primer `200` | **110,1 ms** (mediana de 5) | `node src/server.js --mock` en un proceso nuevo, consultando `/health` cada 2 ms; las cinco ejecuciones fueron 132,8, 104,1, 118,3, 101,0 y 110,1 ms |
-| Del webhook a la respuesta enviada | **3,3 ms** (mediana de 20) | un `POST /webhook` firmado sobre localhost, medido hasta que vuelve la respuesta, con la respuesta pasando por el simulador de Graph |
-| Coincidencia de reglas | **5,6 µs por mensaje** | `matchRule` sobre las 11 reglas incluidas, 1.000 mensajes, una pasada |
-| Reglas | **11** | contadas en `config/rules.json` |
+| Suite de pruebas | **105 pruebas, 1,20 s** | `npm test`, el tiempo del propio ejecutor de pruebas de Node |
+| Arranque en frío hasta el primer `200` | **127,2 ms** (mediana de 5) | `node src/server.js --mock` en un proceso nuevo, consultando `/health` cada 2 ms; las cinco ejecuciones fueron 151,6, 127,2, 161,5, 106,0 y 125,2 ms |
+| Del webhook a la respuesta enviada | **1,6 ms** (mediana de 20) | un `POST /webhook` firmado sobre localhost, medido hasta que vuelve la respuesta, con la respuesta pasando por el simulador de Graph |
+| Coincidencia de reglas | **5,0 µs por mensaje** | `matchRule` sobre las 14 reglas incluidas, 1.000 mensajes, una pasada |
+| Reglas | **14** | contadas en `config/rules.json` |
 | Idiomas | **7** archivos README, y reglas que coinciden con texto árabe e inglés | los archivos de este repositorio |
-| Código | **2.373 líneas** en `src/` (JS y la página del inspector), 1.237 de pruebas | `cat src/*.js src/*.html \| wc -l` y `cat test/*.js \| wc -l` |
+| Código | **2.987 líneas** en `src/` (JS y la página del inspector), 1.529 de pruebas | `cat src/*.js src/*.html \| wc -l` y `cat test/*.js \| wc -l` |
 | Dependencias en ejecución | **0** | `package.json` no tiene `dependencies` ni `devDependencies`; no hay paso de instalación |
 
 Máquina: 4 vCPU Intel Xeon 2.30 GHz, 16 GB de RAM, Linux 6.18, Node 22.24.0. Las cifras de latencia son de localhost contra el simulador: por internet, el viaje de ida y vuelta hasta Meta las supera en dos o tres órdenes de magnitud.
@@ -90,6 +93,7 @@ flowchart TD
     src_app_js["app.js"]
     src_config_js["config.js"]
     src_env_js["env.js"]
+    src_flows_js["flows.js"]
     src_inspector_html["inspector.html"]
     src_inspector_js["inspector.js"]
     src_messages_js["messages.js"]
@@ -101,9 +105,11 @@ flowchart TD
   end
   subgraph scripts["scripts"]
     scripts_bench_mjs["bench.mjs"]
+    scripts_flow_keys_mjs["flow-keys.mjs"]
     scripts_send_template_mjs["send-template.mjs"]
     scripts_send_mjs["send.mjs"]
   end
+  src_app_js --> src_flows_js
   src_app_js --> src_inspector_js
   src_app_js --> src_messages_js
   src_app_js --> src_mock_graph_js
@@ -121,6 +127,11 @@ flowchart TD
   scripts_bench_mjs --> src_config_js
   scripts_bench_mjs --> src_rules_js
   scripts_bench_mjs --> src_webhook_js
+  scripts_flow_keys_mjs --> src_config_js
+  scripts_flow_keys_mjs --> src_env_js
+  scripts_flow_keys_mjs --> src_flows_js
+  scripts_flow_keys_mjs --> src_mock_graph_js
+  scripts_flow_keys_mjs --> src_whatsapp_js
   scripts_send_template_mjs --> src_config_js
   scripts_send_template_mjs --> src_env_js
   scripts_send_template_mjs --> src_mock_graph_js
@@ -154,7 +165,7 @@ Fuera de la ventana de atención al cliente de 24 horas, Meta rechaza el texto l
 - **No es un almacén de medios.** Los medios se descargan cuando los pides y se entregan a tu código; no se guarda ni se transcribe nada por ti.
 - **No es persistente.** El registro de eventos y la memoria de duplicados viven en RAM y desaparecen al reiniciar.
 - **No es una herramienta de cumplimiento.** Los registros de opt-in, la ventana de 24 horas y las reglas comerciales de Meta son tu responsabilidad; la aplicación explica dónde aplican pero no puede imponerlas por ti.
-- **No es toda la Graph API.** Cubre texto, plantillas con parámetros de texto, medios, botones de respuesta, listas, botones de URL, ubicaciones, reacciones, acuses de lectura y el indicador de escritura. Flows, catálogos de productos, tarjetas de contacto y cabeceras multimedia en plantillas no están implementados.
+- **No es toda la Graph API.** Cubre texto, plantillas con cabecera multimedia y valores de botones, medios, botones de respuesta, listas, botones de URL, WhatsApp Flows, mensajes de producto y de catálogo, pedidos, tarjetas de contacto, ubicaciones, reacciones, acuses de lectura y el indicador de escritura. Llamadas, pagos, grupos y los endpoints de gestión (crear plantillas, registrar números) no están implementados.
 
 ## Hoja de ruta
 
@@ -162,7 +173,7 @@ Un elemento marcado está en esta versión, con sus pruebas; uno sin marcar no s
 
 - [x] Medios: descargar una imagen o una nota de voz entrante, y subir y enviar una (1.2)
 - [x] Respuestas interactivas: botones y listas, entrantes y salientes (1.2)
-- [ ] Una segunda forma de plantilla con parámetro de cabecera y botón de URL
+- [x] Una segunda forma de plantilla con parámetro de cabecera y botón de URL (1.3)
 - [ ] Almacén SQLite opcional para el registro de eventos y la memoria de duplicados
 - [ ] Un camino `docker compose up` que termine TLS delante de la aplicación
 - [x] Reglas que lean de un pequeño menú de respuestas y no solo coincidan texto (1.2)
@@ -172,7 +183,7 @@ Una guía más larga, con un ejemplo trabajado, preguntas frecuentes y resoluci�
 ## Contribuir
 
 ```bash
-npm test          # 88 pruebas, medio segundo
+npm test          # 105 pruebas, alrededor de un segundo
 npm run mock      # la aplicación y el inspector en http://127.0.0.1:3000
 npm run bench     # volver a medir los números de este archivo
 ```

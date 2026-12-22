@@ -144,6 +144,9 @@ const SAMPLE_VARS = {
   type: 'text',
   rule: 'sample',
   reply_id: 'sample',
+  order_items: '2',
+  order_total: '1,000 EGP',
+  flow_token: 'sample',
   time: '2026-01-01T00:00:00.000Z',
 };
 const SAMPLE_MESSAGE = { id: 'wamid.sample' };
@@ -176,7 +179,9 @@ function startsWithAny(haystack, needles, caseSensitive) {
 
 export function ruleMatches(rule, message) {
   const match = rule.match;
-  if (match.type.length && !match.type.includes('*') && !match.type.includes(message.type)) return false;
+  // "flow" in a type list means a completed WhatsApp Flow, which Meta sends as an interactive message.
+  const typeOk = match.type.includes('*') || match.type.includes(message.type) || (Boolean(message.flow) && match.type.includes('flow'));
+  if (match.type.length && !typeOk) return false;
 
   // A tapped button or list row is matched by its id, which stays the same in every
   // language, before any text condition is looked at.
@@ -220,6 +225,9 @@ export function variablesFor(message, rule) {
     type: message.type ?? '',
     rule: rule?.name ?? '',
     reply_id: message.replyId ?? '',
+    order_items: String(message.order?.items?.reduce((sum, item) => sum + (item.quantity || 0), 0) ?? ''),
+    order_total: message.order ? Object.entries(message.order.totals).map(([currency, total]) => `${total.toLocaleString('en-US')} ${currency}`).join(' + ') : '',
+    flow_token: message.flow?.flowToken ?? '',
     time: new Date().toISOString(),
   };
 }

@@ -2,6 +2,32 @@
 
 Every version below is on `main`, with the tests that cover it. The README's version badge points at the tag.
 
+## 1.3
+
+The rest of the gap to whatsapp-api-js: Flows, commerce and contact cards, still with no install step.
+
+- **WhatsApp Flows:** send a Flow (`kind: "flow"`, by `flowId` or `flowName`, with a flow token and the first
+  screen's data), and receive the finished form as `message.flow` with `response` parsed and `flowToken` pulled out.
+  Rules match a finished flow with `"type": ["flow"]`.
+- **The Flows data endpoint** at `POST /flows` (`WA_FLOW_PATH`): the signature is checked with the app secret (`432`
+  when it is wrong), the AES key is unwrapped with RSA-OAEP-SHA256, the request is decrypted with AES-128-GCM, and the
+  answer is encrypted back with the flipped IV, as Meta's guide describes. A body that does not decrypt is `421`, so
+  Meta re-fetches the key; throwing `FlowTokenError` from your code is `427`. Health checks and error notifications
+  are answered for you. Your `onFlow({ action, screen, data, flowToken })`, exported from the `WA_HANDLER` module,
+  returns the next screen; `examples/handler.mjs` books a showroom visit across two screens and ends the flow.
+- **`npm run flow-keys`** makes the 2048-bit RSA key pair Meta requires (optionally with a passphrase) and, with
+  `--upload`, uploads the public key for your number. `client.uploadFlowPublicKey()` and `getFlowPublicKey()`.
+- **`POST /mock/flow`** plays Meta's part in mock mode: it encrypts and signs a request with a throwaway key, calls the
+  app's own endpoint and decrypts the answer, so a Flow's back end can be built with no Meta app.
+- **Commerce:** single product, product list (up to 30 products in up to 10 sections, header required) and catalog
+  messages. An order from the catalog arrives as `message.order` with its items and a total per currency, and the new
+  `order-received` rule confirms it with `{{order_items}}` and `{{order_total}}`.
+- **Contact cards:** send them (`name.formatted_name` required, `wa_id`, email and birthday checked) and read the ones
+  customers send. The new `shop-contact` rule sends the shop's card.
+- **Templates:** an image, video or document header, and values for quick-reply, dynamic URL and copy-code buttons
+  (coupon up to 20 characters).
+- 14 shipped rules, 105 tests, still zero dependencies.
+
 ## 1.2
 
 The gap to the bigger libraries, closed without adding an install step.

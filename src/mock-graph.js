@@ -24,6 +24,7 @@ const graphError = (message, code = 100, type = 'OAuthException') => ({ error: {
 export function startMockGraph({ port = 0, host = '127.0.0.1', latencyMs = 0, maxBodyBytes = 1024 * 1024, maxUploadBytes = 110 * 1024 * 1024 } = {}) {
   const requests = [];
   const media = new Map();
+  const flowPublicKeys = new Map();
   let counter = 0;
   let origin = '';
 
@@ -52,6 +53,21 @@ export function startMockGraph({ port = 0, host = '127.0.0.1', latencyMs = 0, ma
     }
 
     if (latencyMs) await new Promise((resolve) => setTimeout(resolve, latencyMs));
+
+    const encryption = url.pathname.match(/^\/(v\d+\.\d+)\/(\d+)\/whatsapp_business_encryption$/);
+    if (encryption) {
+      if (!authorized) return json(res, 401, graphError('Invalid OAuth access token.', 190));
+      if (req.method === 'POST') {
+        const form = new URLSearchParams((await readRaw(req, maxBodyBytes)).toString('utf8'));
+        const key = form.get('business_public_key') ?? '';
+        if (!key.includes('-----BEGIN PUBLIC KEY-----')) return json(res, 400, graphError('(#100) business_public_key is not a PEM public key', 100));
+        flowPublicKeys.set(encryption[2], key);
+        requests.push({ at: new Date().toISOString(), kind: 'flow-key', status: 200 });
+        return json(res, 200, { success: true });
+      }
+      const key = flowPublicKeys.get(encryption[2]);
+      return json(res, 200, { data: key ? [{ business_public_key: key, business_public_key_signature_status: 'VALID' }] : [] });
+    }
 
     const upload = url.pathname.match(/^\/(v\d+\.\d+)\/(\d+)\/media$/);
     if (req.method === 'POST' && upload) {

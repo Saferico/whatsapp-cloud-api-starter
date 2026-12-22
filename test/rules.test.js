@@ -21,6 +21,9 @@ test('the shipped rules file is valid and in priority order', () => {
     'delivery',
     'order-status',
     'human-handoff',
+    'shop-contact',
+    'order-received',
+    'flow-done',
     'media-received',
     'fallback',
   ]);

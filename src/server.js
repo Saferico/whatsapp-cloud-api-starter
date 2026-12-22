@@ -14,17 +14,21 @@ const config = buildConfig(process.env, { mode: mock ? 'mock' : undefined });
 config.version = pkg.version;
 
 // WA_HANDLER points at your own module. Its onMessage (or default export) runs before the rules.
+// Its onFlow, if it exports one, answers your WhatsApp Flows endpoint.
 let onMessage = null;
+let onFlow = null;
 if (config.handlerPath) {
   const handlerModule = await import(pathToFileURL(resolve(config.handlerPath)).href);
   onMessage = handlerModule.onMessage ?? handlerModule.default ?? null;
-  if (typeof onMessage !== 'function') {
-    console.error(`WA_HANDLER=${config.handlerPath} exports no onMessage function`);
+  onFlow = typeof handlerModule.onFlow === 'function' ? handlerModule.onFlow : null;
+  if (typeof onMessage !== 'function' && !onFlow) {
+    console.error(`WA_HANDLER=${config.handlerPath} exports neither onMessage nor onFlow`);
     process.exit(1);
   }
+  if (typeof onMessage !== 'function') onMessage = null;
 }
 
-const app = await createApp(config, { onMessage });
+const app = await createApp(config, { onMessage, onFlow });
 await app.start();
 
 const line = (label, value) => console.log(`  ${label.padEnd(16)} ${value}`);
@@ -37,6 +41,7 @@ line('access token', maskSecret(config.accessToken));
 line('phone number id', config.phoneNumberId);
 line('rules', `${app.rules.length} from ${config.rulesPath}`);
 if (onMessage) line('code handler', config.handlerPath);
+if (onFlow) line('flow endpoint', `POST ${app.url}${config.flowPath}${config.mode === 'mock' ? '  (try POST /mock/flow)' : ''}`);
 if (config.mode === 'mock') {
   line('mock Graph API', app.state.mockGraphUrl);
   line('inspector', app.url);

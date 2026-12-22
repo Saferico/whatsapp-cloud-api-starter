@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { loadEnvFile } from './env.js';
 import { DEFAULT_GRAPH_VERSION } from './whatsapp.js';
 
@@ -27,6 +28,25 @@ function positiveInt(value, fallback, name) {
   const n = Number(value);
   if (!Number.isInteger(n) || n < 0) throw new ConfigError(`${name} must be a non-negative integer, got "${value}"`);
   return n;
+}
+
+function flowPath(value) {
+  const path = value || '/flows';
+  if (!/^\/[A-Za-z0-9/_-]{1,100}$/.test(path) || ['/webhook', '/health', '/api', '/mock'].some((taken) => path === taken || path.startsWith(`${taken}/`))) {
+    throw new ConfigError(`WA_FLOW_PATH must be a path like "/flows" that no other route uses, got "${path}"`);
+  }
+  return path;
+}
+
+/** WA_FLOW_PRIVATE_KEY is the path to a PEM file, or the PEM itself with \n for line breaks. */
+function flowKey(value) {
+  if (!value) return '';
+  if (value.trim().startsWith('-----BEGIN')) return value.replace(/\\n/g, '\n');
+  try {
+    return readFileSync(value, 'utf8');
+  } catch (error) {
+    throw new ConfigError(`WA_FLOW_PRIVATE_KEY points at "${value}", which cannot be read: ${error.message}`);
+  }
 }
 
 /**
@@ -83,6 +103,10 @@ export function buildConfig(env = process.env, { mode } = {}) {
     markRead: env.WA_MARK_READ === 'true',
     maxRetries: positiveInt(env.WA_MAX_RETRIES, 2, 'WA_MAX_RETRIES'),
     handlerPath: env.WA_HANDLER || '',
+    flowPath: flowPath(env.WA_FLOW_PATH),
+    // Mock mode makes its own throwaway key, so a real one is only read in live mode.
+    flowPrivateKeyPem: chosen === 'live' ? flowKey(env.WA_FLOW_PRIVATE_KEY) : '',
+    flowKeyPassphrase: chosen === 'live' ? env.WA_FLOW_KEY_PASSPHRASE || '' : '',
   };
 }
 

@@ -4,12 +4,12 @@
 
 **一分钟就能看到它跑起来的 WhatsApp Cloud API 机器人：webhook、签名校验、发送调用、一个模板，以及写在 JSON 文件里的规则。**
 
-[![version](https://img.shields.io/badge/version-1.2.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.2.0)
+[![version](https://img.shields.io/badge/version-1.3.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.3.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-88%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-105%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
-![rules](https://img.shields.io/badge/rules-11-2ea44f)
+![rules](https://img.shields.io/badge/rules-14-2ea44f)
 
 ![检查面板：输入三条消息，每条都以签名 webhook 的形式到达、命中一条规则，回复就是 Graph 调用实际收到的请求体](docs/hero.gif)
 
@@ -38,7 +38,7 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 | --- | --- |
 | <img src="docs/screenshot-inspector.png" width="460" alt="检查面板，左侧会话、右侧事件日志"> | **检查面板。** 运行 `npm run mock`，然后以客户身份输入。每条消息都以签名 webhook 到达，命中的规则写在那一行上，聊天里显示的回复就是 Graph 调用实际收到的请求体。最后一行是一个真实的未签名 webhook，被签名校验拒绝。 |
 | <img src="docs/screenshot-template.png" width="300" alt="模板发送时的事件日志与 JSON 请求体"> | **一个模板，从头到尾。** "order status" 命中模板规则，应用发出的请求体是 `order_update`、语言 `en_US`，三个正文参数由消息和规则填入。 |
-| <img src="docs/screenshot-tests.png" width="460" alt="测试运行结尾：88 个通过"> | **测试。** `npm test`：88 个测试，覆盖握手、签名、解析器、规则、Graph 客户端、本地模拟，以及从 webhook 到回复的完整路径。这是真实运行的结尾。 |
+| <img src="docs/screenshot-tests.png" width="460" alt="测试运行结尾：105 个通过"> | **测试。** `npm test`：105 个测试，覆盖握手、签名、解析器、规则、Graph 客户端、本地模拟，以及从 webhook 到回复的完整路径。这是真实运行的结尾。 |
 | <img src="docs/screenshot-send.png" width="420" alt="终端里 npm run send 与精确的 Graph 请求体"> | **发送调用。** 模拟模式下 `npm run send` 打印应用将要发给 Meta 的精确请求，然后打印 API 返回的 id。没有发往任何地方。 |
 
 ## 里面有什么
@@ -48,7 +48,7 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 | 🔌 | **webhook 的两半** | `GET /webhook` 用 challenge 回应 Meta 的 verify-token 握手；`POST /webhook` 以原始请求体的 HMAC 校验 `X-Hub-Signature-256`，常量时间比较。 |
 | ✍️ | **一次发送调用** | `POST /api/send` 与 `npm run send` 发送自由文本，并在相关处说明 24 小时窗口。 |
 | 📨 | **一个模板示例** | `order_update` 带三个正文参数：作为规则回复、通过 `POST /api/send-template`、以及 `npm run send-template`。 |
-| 🧠 | **JSON 文件里的规则** | `config/rules.json`：11 条规则，先匹配者胜，支持 `contains_any`、`equals_any`、`starts_with`、`regex`、`always`，按消息类型过滤，支持 `{{first_name}}` 这类占位符。写错的文件会被拒绝，并给出规则名与原因。 |
+| 🧠 | **JSON 文件里的规则** | `config/rules.json`：14 条规则，先匹配者胜，支持 `contains_any`、`equals_any`、`starts_with`、`regex`、`always`，按消息类型过滤，支持 `{{first_name}}` 这类占位符。写错的文件会被拒绝，并给出规则名与原因。 |
 | 🧪 | **本地模拟的 Graph API** | `src/mock-graph.js` 像 Meta 一样回应 `POST /{version}/{phone-number-id}/messages`，所以整条发送路径不需要 Meta 应用、令牌或电话号码。 |
 | 🖥️ | **检查面板** | 一个开发页面，读取应用自己的事件日志：进来的 webhook、命中的规则、发出的 Graph 调用，以及请求体。 |
 | 🔁 | **对重试安全** | Meta 会重发 webhook；同一个消息 id 只回答一次，并记住十分钟（`WA_DEDUPE_TTL`）。 |
@@ -56,6 +56,9 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 | 🔘 | **按钮、列表、链接、位置、表情回应** | 最多 3 个回复按钮、最多 10 行的列表、URL 按钮、位置、表情回应，以及引用客户消息的回复。`src/messages.js` 里的每个构建函数都执行 Meta 文档中的限制，所以 21 个字符的按钮标题在发送前就会失败。 |
 | 🧩 | **规则旁边的你自己的代码** | `WA_HANDLER=examples/handler.mjs`：一个在规则之前运行的 `onMessage(message, ctx)`，返回回复、什么都不发，或交给规则回答。示例会下载客户的照片、回应并引用它。代码抛错时会记录下来，并由规则回答。 |
 | 🐳 | **无需安装步骤的 Dockerfile** | `docker build -t wa-starter . && docker run --env-file .env -e HOST=0.0.0.0 -p 3000:3000 wa-starter`。镜像只有 `node:22-alpine` 和本仓库，以 `node` 用户运行，并在 `/health` 上做健康检查。 |
+| 📝 | **完整的 WhatsApp Flows** | 发送 Flow（`kind: "flow"`），在 `message.flow.response` 收到填好的表单，并在 `POST /flows` 回应 Meta 加密的数据端点：RSA-OAEP-SHA256 与 AES-128-GCM（IV 取反），校验签名，在 Meta 期望处返回 `421` / `427` / `432`，健康检查自动回应。`npm run flow-keys` 生成 2048 位密钥对并上传公钥；`POST /mock/flow` 在本地扮演 Meta。 |
+| 🛍️ | **商品、目录与订单** | 单个商品、最多 30 件的商品列表，以及目录消息。客户发来的购物车以 `message.order` 到达，带商品和按币种的合计，内置的 `order-received` 规则会确认它。 |
+| 👤 | **联系人卡片与更丰富的模板** | 发送联系人卡片（校验 `wa_id`、邮箱和生日），并读取客户发来的卡片。模板支持图片、视频或 PDF header，以及快速回复、动态 URL 和复制代码按钮的参数。 |
 | 🔒 | **密钥不进日志** | 访问令牌在每一处打印时都被掩码，不写入事件日志；设置 `ADMIN_TOKEN` 后两个发送端点需要令牌。 |
 | 🧾 | **可据以行动的报错** | 发送失败抛出 `GraphError`，保留 HTTP 状态、Meta 的 `code`、`error_subcode` 与 `fbtrace_id`。 |
 | ⚙️ | **零依赖** | `node:http`、`node:crypto`、`node:test`。`package.json` 的 `dependencies` 与 `devDependencies` 都是空的。 |
@@ -66,13 +69,13 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 
 | 项目 | 数字 | 测量方法 |
 | --- | --- | --- |
-| 测试套件 | **88 个测试，0.77 秒** | `npm test`，Node 测试运行器自己的计时 |
-| 冷启动到第一个 `200` | **110.1 毫秒**（5 次中位数） | 新进程中运行 `node src/server.js --mock`，每 2 毫秒请求 `/health`；五次为 132.8、104.1、118.3、101.0、110.1 |
-| 从收到 webhook 到发出回复 | **3.3 毫秒**（20 次中位数） | 在 localhost 上发一个签名的 `POST /webhook`，计时到响应返回，回复经本地模拟 Graph 发出 |
-| 规则匹配 | **每条约 5.6 微秒** | 对 11 条规则运行 `matchRule`，1000 条消息，一遍 |
-| 规则数 | **11** | 由 `config/rules.json` 数出 |
+| 测试套件 | **105 个测试，1.20 秒** | `npm test`，Node 测试运行器自己的计时 |
+| 冷启动到第一个 `200` | **127.2 毫秒**（5 次中位数） | 新进程中运行 `node src/server.js --mock`，每 2 毫秒请求 `/health`；五次为 151.6、127.2、161.5、106.0、125.2 |
+| 从收到 webhook 到发出回复 | **1.6 毫秒**（20 次中位数） | 在 localhost 上发一个签名的 `POST /webhook`，计时到响应返回，回复经本地模拟 Graph 发出 |
+| 规则匹配 | **每条约 5.0 微秒** | 对 14 条规则运行 `matchRule`，1000 条消息，一遍 |
+| 规则数 | **14** | 由 `config/rules.json` 数出 |
 | 语言 | **7 份 README**，规则可匹配阿拉伯文与英文文本 | 本仓库中的文件 |
-| 代码量 | **2373 行** `src/`（JS 与检查页面），1237 行测试 | `cat src/*.js src/*.html \| wc -l` 与 `cat test/*.js \| wc -l` |
+| 代码量 | **2987 行** `src/`（JS 与检查页面），1529 行测试 | `cat src/*.js src/*.html \| wc -l` 与 `cat test/*.js \| wc -l` |
 | 运行时依赖 | **0** | `package.json` 无 `dependencies` 也无 `devDependencies`；没有安装步骤 |
 
 机器：4 核 Intel Xeon 2.30 GHz，16 GB 内存，Linux 6.18，Node 22.24.0。延迟是对本地模拟测的 localhost 数字：走公网时，到 Meta 的往返会把它压过两三个数量级。
@@ -90,6 +93,7 @@ flowchart TD
     src_app_js["app.js"]
     src_config_js["config.js"]
     src_env_js["env.js"]
+    src_flows_js["flows.js"]
     src_inspector_html["inspector.html"]
     src_inspector_js["inspector.js"]
     src_messages_js["messages.js"]
@@ -101,9 +105,11 @@ flowchart TD
   end
   subgraph scripts["scripts"]
     scripts_bench_mjs["bench.mjs"]
+    scripts_flow_keys_mjs["flow-keys.mjs"]
     scripts_send_template_mjs["send-template.mjs"]
     scripts_send_mjs["send.mjs"]
   end
+  src_app_js --> src_flows_js
   src_app_js --> src_inspector_js
   src_app_js --> src_messages_js
   src_app_js --> src_mock_graph_js
@@ -121,6 +127,11 @@ flowchart TD
   scripts_bench_mjs --> src_config_js
   scripts_bench_mjs --> src_rules_js
   scripts_bench_mjs --> src_webhook_js
+  scripts_flow_keys_mjs --> src_config_js
+  scripts_flow_keys_mjs --> src_env_js
+  scripts_flow_keys_mjs --> src_flows_js
+  scripts_flow_keys_mjs --> src_mock_graph_js
+  scripts_flow_keys_mjs --> src_whatsapp_js
   scripts_send_template_mjs --> src_config_js
   scripts_send_template_mjs --> src_env_js
   scripts_send_template_mjs --> src_mock_graph_js
@@ -154,7 +165,7 @@ flowchart TD
 - **不是媒体存储。** 媒体按需下载并交给你的代码；不会替你保存或转写任何内容。
 - **不持久化。** 事件日志与去重记忆都在内存里，重启即消失。
 - **不是合规工具。** 用户同意记录、24 小时窗口与 Meta 的商业规则是你的责任；应用会说明它们在哪里适用，但无法替你执行。
-- **不是完整的 Graph API。** 覆盖文本、带文本参数的模板、媒体、回复按钮、列表、URL 按钮、位置、表情回应、已读回执和输入中提示。Flows、商品目录、联系人卡片和模板媒体 header 尚未实现。
+- **不是完整的 Graph API。** 覆盖文本、带媒体 header 和按钮参数的模板、媒体、回复按钮、列表、URL 按钮、WhatsApp Flows、商品与目录消息、订单、联系人卡片、位置、表情回应、已读回执和输入中提示。通话、支付、群组以及账号管理接口（创建模板、注册号码）尚未实现。
 
 ## 路线图
 
@@ -162,7 +173,7 @@ flowchart TD
 
 - [x] 媒体：下载收到的图片或语音，并上传回发一条 (1.2)
 - [x] 交互回复：按钮与列表，收与发 (1.2)
-- [ ] 第二种模板形状：带 header 参数与 URL 按钮
+- [x] 第二种模板形状：带 header 参数与 URL 按钮 (1.3)
 - [ ] 可选的 SQLite 存储，用于事件日志与去重记忆
 - [ ] 一条 `docker compose up` 路径，在应用前面终止 TLS
 - [x] 规则可以从一个小回复菜单读取，而不只是匹配文本 (1.2)
@@ -172,7 +183,7 @@ flowchart TD
 ## 参与
 
 ```bash
-npm test          # 88 个测试，约半秒
+npm test          # 105 个测试，约一秒
 npm run mock      # 应用与检查面板在 http://127.0.0.1:3000
 npm run bench     # 重新测本文件里的数字
 ```

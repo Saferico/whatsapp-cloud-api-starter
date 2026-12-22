@@ -4,12 +4,12 @@
 
 **بوت WhatsApp Cloud API تشاهده يعمل في دقيقة: webhook، وفحص التوقيع، ودالة إرسال، وقالب واحد، وقواعد في ملف JSON.**
 
-[![version](https://img.shields.io/badge/version-1.2.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.2.0)
+[![version](https://img.shields.io/badge/version-1.3.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.3.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-88%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-105%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
-![rules](https://img.shields.io/badge/rules-11-2ea44f)
+![rules](https://img.shields.io/badge/rules-14-2ea44f)
 
 ![لوحة الفحص: ثلاث رسائل مكتوبة، كل واحدة تصل كـ webhook موقّع، تطابق قاعدة، والرد يظهر كنص الطلب الذي وصل إلى Graph](docs/hero.gif)
 
@@ -38,7 +38,7 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 | --- | --- |
 | <img src="docs/screenshot-inspector.png" width="460" alt="لوحة الفحص مع المحادثة وسجل الأحداث بجانبها"> | **لوحة الفحص.** `npm run mock` ثم اكتب كأنك العميل. كل رسالة تصل كـ webhook موقّع، والقاعدة التي طابقت مكتوبة على السطر، والرد الظاهر في المحادثة هو النص الذي وصل فعلاً إلى طلب Graph. السطر الأخير webhook حقيقي بلا توقيع، رفضه فحص التوقيع. |
 | <img src="docs/screenshot-template.png" width="300" alt="سجل الأحداث عند إرسال القالب مع حمولته بصيغة JSON"> | **قالب من أوله إلى آخره.** "order status" يطابق قاعدة القالب، والحمولة التي أرسلها التطبيق هي `order_update` باللغة `en_US` مع معاملاتها الثلاثة مملوءة من الرسالة ومن القاعدة. |
-| <img src="docs/screenshot-tests.png" width="460" alt="نهاية تشغيل الاختبارات: 88 ناجحاً"> | **الاختبارات.** `npm test`: 88 اختباراً على المصافحة، والتوقيع، والمحلّل، والقواعد، وعميل Graph، والنسخة المحلية، والمسار الكامل من الـ webhook إلى الرد. هذه نهاية تشغيل حقيقي. |
+| <img src="docs/screenshot-tests.png" width="460" alt="نهاية تشغيل الاختبارات: 105 ناجحاً"> | **الاختبارات.** `npm test`: 105 اختباراً على المصافحة، والتوقيع، والمحلّل، والقواعد، وعميل Graph، والنسخة المحلية، والمسار الكامل من الـ webhook إلى الرد. هذه نهاية تشغيل حقيقي. |
 | <img src="docs/screenshot-send.png" width="420" alt="طرفية تعرض npm run send والحمولة الدقيقة لـ Graph"> | **دالة الإرسال.** `npm run send` في وضع المحاكاة يطبع الطلب الدقيق الذي سيرسله التطبيق إلى Meta، ثم المعرّف الذي أجاب به الـ API. لا شيء يُرسل إلى أي مكان. |
 
 ## ما فيه
@@ -48,7 +48,7 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 | 🔌 | **شطرا الـ webhook** | `GET /webhook` يجيب مصافحة رمز التحقق بالتحدّي، و`POST /webhook` يتحقق من `X-Hub-Signature-256` كـ HMAC على الجسم الخام، بمقارنة ثابتة الزمن. |
 | ✍️ | **دالة إرسال** | `POST /api/send` و`npm run send` للنص الحر، مع شرح نافذة الـ 24 ساعة حيث يلزم. |
 | 📨 | **قالب واحد كمثال** | `order_update` بثلاثة معاملات: كردّ قاعدة، وعبر `POST /api/send-template`، ومن `npm run send-template`. |
-| 🧠 | **قواعد في ملف JSON** | `config/rules.json`: إحدى عشرة قاعدة، الأولى المطابقة تفوز، `contains_any` و`equals_any` و`starts_with` و`regex` و`always`، مفلترة بنوع الرسالة، مع متغيّرات مثل `{{first_name}}`. الملف الخاطئ يُرفض باسم القاعدة والسبب. |
+| 🧠 | **قواعد في ملف JSON** | `config/rules.json`: أربع عشرة قاعدة، الأولى المطابقة تفوز، `contains_any` و`equals_any` و`starts_with` و`regex` و`always`، مفلترة بنوع الرسالة، مع متغيّرات مثل `{{first_name}}`. الملف الخاطئ يُرفض باسم القاعدة والسبب. |
 | 🧪 | **نسخة محلية من Graph API** | `src/mock-graph.js` يجيب `POST /{version}/{phone-number-id}/messages` كما يفعل Meta، فيعمل مسار الإرسال كاملاً بلا تطبيق Meta ولا رمز ولا رقم هاتف. |
 | 🖥️ | **لوحة فحص** | صفحة تطوير تقرأ سجل أحداث التطبيق نفسه: الـ webhook الداخل، والقاعدة المطابقة، وطلب Graph الخارج، والحمولة. |
 | 🔁 | **آمن مع إعادة المحاولة** | Meta تعيد إرسال الـ webhooks؛ معرّف الرسالة يُجاب مرة واحدة ويُحفظ عشر دقائق (`WA_DEDUPE_TTL`). |
@@ -56,6 +56,9 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 | 🔘 | **أزرار وقوائم وروابط وموقع وتفاعلات** | حتى 3 أزرار رد، وقائمة حتى 10 صفوف، وزر رابط، ودبوس موقع، وتفاعل، ورد يقتبس رسالة العميل. كل منشئ في `src/messages.js` يطبّق حدود Meta الموثقة، فعنوان زر من 21 حرفاً يُرفض قبل الإرسال. |
 | 🧩 | **كودك بجوار القواعد** | `WA_HANDLER=examples/handler.mjs`: دالة `onMessage(message, ctx)` تعمل قبل القواعد وترجع ردوداً أو لا شيء أو تترك القواعد ترد. المثال ينزّل صورة العميل ويتفاعل معها ويقتبسها. إن رمى الكود خطأً يُسجَّل وترد القواعد. |
 | 🐳 | **Dockerfile بلا خطوة تثبيت** | `docker build -t wa-starter . && docker run --env-file .env -e HOST=0.0.0.0 -p 3000:3000 wa-starter`. الصورة `node:22-alpine` وهذا المستودع فقط، بمستخدم `node` وفحص صحة على `/health`. |
+| 📝 | **WhatsApp Flows من الأول للآخر** | إرسال Flow (`kind: "flow"`)، واستقبال النموذج المكتمل في `message.flow.response`، والرد على نقطة البيانات المشفرة من Meta على `POST /flows`: RSA-OAEP-SHA256 وAES-128-GCM مع قلب الـ IV، والتحقق من التوقيع، و`421` و`427` و`432` حيث تتوقعها Meta، وفحوص الصحة يُرد عليها تلقائياً. `npm run flow-keys` ينشئ زوج مفاتيح 2048 بت ويرفع المفتاح العام؛ و`POST /mock/flow` يلعب دور Meta محلياً. |
+| 🛍️ | **منتجات وكتالوج وطلبات** | منتج واحد، وقائمة منتجات حتى 30 صنفاً، ورسالة الكتالوج. السلة التي يرسلها العميل تصل في `message.order` بأصنافها وإجمالي لكل عملة، وقاعدة `order-received` المشحونة تؤكدها. |
+| 👤 | **بطاقات جهات اتصال وقوالب أغنى** | إرسال بطاقات جهات الاتصال (مع فحص `wa_id` والبريد وتاريخ الميلاد) وقراءة ما يرسله العملاء. القوالب تأخذ ترويسة صورة أو فيديو أو PDF وقيماً لأزرار الرد السريع والرابط المتغير ونسخ الكود. |
 | 🔒 | **الأسرار خارج السجلات** | كل سر مقنّع حيث يُطبع (آخر 4 أحرف على الأكثر)، ورمز الوصول لا يُخزَّن في سجل الأحداث، ووضع المحاكاة لا يلمس القيم الحقيقية في `.env`. |
 | 🛡️ | **واجهة إرسال مقفولة افتراضياً** | في الوضع الحي ترفض `/api/send` و`/api/send-template` كل طلب حتى يُضبط `ADMIN_TOKEN`، ويُقارن الرمز في زمن ثابت. المدخلات الخاطئة ترجع `400` مع السبب قبل أن يصل شيء إلى Meta. |
 | ⚡ | **Meta تأخذ الـ 200 أولاً** | الـ webhook يرد على Meta قبل إرسال الرد، فبطء Graph لا يسبب إعادة محاولة. الرسائل الموجهة لرقم آخر على نفس الحساب التجاري تُتجاهل. `WA_MARK_READ=true` يضيف علامتي القراءة ومؤشر الكتابة. |
@@ -69,13 +72,13 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 
 | ما | الرقم | كيف قيس |
 | --- | --- | --- |
-| حزمة الاختبارات | **88 اختباراً، 0.77 ثانية** | `npm test`، بتوقيت مشغّل اختبارات Node نفسه |
-| من الإقلاع إلى أول `200` | **110.1 مللي ثانية** (وسيط 5 محاولات) | `node src/server.js --mock` في عملية جديدة، مع سؤال `/health` كل 2 مللي ثانية؛ المحاولات الخمس: 132.8 و104.1 و118.3 و101.0 و110.1 |
-| من وصول الـ webhook إلى إرسال الرد | **3.3 مللي ثانية** (وسيط 20 محاولة) | `POST /webhook` موقّع على localhost، بتوقيت حتى عودة الاستجابة، والرد يمر عبر نسخة Graph المحلية |
-| مطابقة القاعدة | **5.6 ميكروثانية لكل رسالة** | `matchRule` على القواعد الإحدى عشرة المشحونة، 1000 رسالة، مرور واحد |
-| القواعد | **11** | معدودة من `config/rules.json` |
+| حزمة الاختبارات | **105 اختباراً، 1.20 ثانية** | `npm test`، بتوقيت مشغّل اختبارات Node نفسه |
+| من الإقلاع إلى أول `200` | **127.2 مللي ثانية** (وسيط 5 محاولات) | `node src/server.js --mock` في عملية جديدة، مع سؤال `/health` كل 2 مللي ثانية؛ المحاولات الخمس: 151.6 و127.2 و161.5 و106.0 و125.2 |
+| من وصول الـ webhook إلى إرسال الرد | **1.6 مللي ثانية** (وسيط 20 محاولة) | `POST /webhook` موقّع على localhost، بتوقيت حتى عودة الاستجابة، والرد يمر عبر نسخة Graph المحلية |
+| مطابقة القاعدة | **5.0 ميكروثانية لكل رسالة** | `matchRule` على القواعد الأربع عشرة المشحونة، 1000 رسالة، مرور واحد |
+| القواعد | **14** | معدودة من `config/rules.json` |
 | اللغات | **7** ملفات README، وقواعد تطابق نصاً عربياً وإنجليزياً | الملفات في هذا المستودع |
-| الكود | **2373 سطراً** في `src/` (JS وصفحة الفحص)، و1237 سطر اختبارات | `cat src/*.js src/*.html \| wc -l` و`cat test/*.js \| wc -l` |
+| الكود | **2987 سطراً** في `src/` (JS وصفحة الفحص)، و1529 سطر اختبارات | `cat src/*.js src/*.html \| wc -l` و`cat test/*.js \| wc -l` |
 | حزم وقت التشغيل | **0** | `package.json` بلا `dependencies` ولا `devDependencies`؛ ولا خطوة تنصيب |
 
 الجهاز: 4 أنوية على Intel Xeon 2.30 GHz، ذاكرة 16 جيجابايت، Linux 6.18، Node 22.24.0. أرقام الزمن أرقام localhost مقابل النسخة المحلية: على الإنترنت تهيمن رحلة الذهاب والعودة إلى Meta عليها بمرتبتين أو ثلاث.
@@ -93,6 +96,7 @@ flowchart TD
     src_app_js["app.js"]
     src_config_js["config.js"]
     src_env_js["env.js"]
+    src_flows_js["flows.js"]
     src_inspector_html["inspector.html"]
     src_inspector_js["inspector.js"]
     src_messages_js["messages.js"]
@@ -104,9 +108,11 @@ flowchart TD
   end
   subgraph scripts["scripts"]
     scripts_bench_mjs["bench.mjs"]
+    scripts_flow_keys_mjs["flow-keys.mjs"]
     scripts_send_template_mjs["send-template.mjs"]
     scripts_send_mjs["send.mjs"]
   end
+  src_app_js --> src_flows_js
   src_app_js --> src_inspector_js
   src_app_js --> src_messages_js
   src_app_js --> src_mock_graph_js
@@ -124,6 +130,11 @@ flowchart TD
   scripts_bench_mjs --> src_config_js
   scripts_bench_mjs --> src_rules_js
   scripts_bench_mjs --> src_webhook_js
+  scripts_flow_keys_mjs --> src_config_js
+  scripts_flow_keys_mjs --> src_env_js
+  scripts_flow_keys_mjs --> src_flows_js
+  scripts_flow_keys_mjs --> src_mock_graph_js
+  scripts_flow_keys_mjs --> src_whatsapp_js
   scripts_send_template_mjs --> src_config_js
   scripts_send_template_mjs --> src_env_js
   scripts_send_template_mjs --> src_mock_graph_js
@@ -148,6 +159,8 @@ flowchart TD
 3. في إعدادات WhatsApp داخل التطبيق، اجعل رابط الـ callback هو `https://your-host/webhook` ورمز التحقق نفس نص `WA_VERIFY_TOKEN`. Meta تنادي `GET /webhook` فوراً، والتطبيق يجيب بالتحدّي.
 4. اشترك في حقل `messages`، ثم أرسل رسالة إلى رقم الاختبار. يصل الرد عبر Graph API.
 
+لـ WhatsApp Flows التي تتصل بخادمك، شغّل `npm run flow-keys -- --upload` مرة واحدة: يكتب زوج المفاتيح في `keys/` (يتجاهله git)، ويرفع المفتاح العام لرقمك، ويخبرك بضبط `WA_FLOW_PRIVATE_KEY`. ثم وجّه نقطة الـ Flow إلى `https://your-host/flows`.
+
 خارج نافذة خدمة العملاء (24 ساعة) يرفض Meta النص الحر. لهذا توجد قاعدة القالب: القالب يجب أن يُعتمد في WhatsApp Manager أولاً، و`order_update` هنا مثال على الشكل، لا قالب موجود على حسابك.
 
 ## ما هذا ليس
@@ -157,7 +170,7 @@ flowchart TD
 - **ليس مخزن وسائط.** الوسائط تُنزَّل عند الطلب وتُسلَّم لكودك؛ لا شيء يُخزَّن أو يُفرَّغ إلى نص نيابة عنك.
 - **ليس دائماً.** سجل الأحداث وذاكرة التكرار في الذاكرة وتضيع عند إعادة التشغيل.
 - **ليس أداة امتثال.** سجلات الموافقة ونافذة الـ 24 ساعة وقواعد التجارة في Meta مسؤوليتك؛ التطبيق يشرح أين تنطبق ولا يمكنه فرضها عنك.
-- **ليس كل Graph API.** يغطي النص، والقوالب بمعاملات نصية، والوسائط، وأزرار الرد، والقوائم، وزر الرابط، والموقع، والتفاعلات، وإشعار القراءة ومؤشر الكتابة. الـ Flows وكتالوج المنتجات وبطاقات جهات الاتصال وترويسات وسائط القوالب غير منفذة.
+- **ليس كل Graph API.** يغطي النص، والقوالب بترويسات وسائط وقيم أزرار، والوسائط، وأزرار الرد، والقوائم، وزر الرابط، وWhatsApp Flows، ورسائل المنتجات والكتالوج، والطلبات، وبطاقات جهات الاتصال، والموقع، والتفاعلات، وإشعار القراءة ومؤشر الكتابة. المكالمات والمدفوعات والمجموعات ونقاط إدارة الحساب (إنشاء القوالب وتسجيل الأرقام) غير منفذة.
 
 ## خطة الطريق
 
@@ -165,7 +178,7 @@ flowchart TD
 
 - [x] الوسائط: تنزيل صورة أو رسالة صوتية داخلة، ورفع وإرسال واحدة (1.2)
 - [x] الردود التفاعلية: أزرار وقوائم، داخلة وخارجة (1.2)
-- [ ] شكل قالب ثانٍ بمعامل في الترويسة وزر رابط
+- [x] شكل قالب ثانٍ بمعامل في الترويسة وزر رابط (1.3)
 - [ ] مخزن SQLite اختياري لسجل الأحداث وذاكرة التكرار
 - [ ] مسار `docker compose up` ينهي TLS أمام التطبيق
 - [x] قواعد تقرأ من قائمة ردود صغيرة بدل مطابقة النص فقط (1.2)
@@ -175,7 +188,7 @@ flowchart TD
 ## المساهمة
 
 ```bash
-npm test          # 88 اختباراً، أقل من ثانية
+npm test          # 105 اختباراً، نحو ثانية
 npm run mock      # التطبيق ولوحة الفحص على http://127.0.0.1:3000
 npm run bench     # إعادة قياس أرقام هذا الملف
 ```

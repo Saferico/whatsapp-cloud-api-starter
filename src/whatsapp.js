@@ -266,6 +266,23 @@ export class WhatsAppClient {
     return { buffer, mimeType: meta.mimeType || response.headers?.get?.('content-type') || '', sha256, size: buffer.length };
   }
 
+  /** Uploads the 2048-bit RSA public key your Flows endpoint decrypts with (once per phone number). */
+  async uploadFlowPublicKey(publicKeyPem) {
+    if (typeof publicKeyPem !== 'string' || !publicKeyPem.includes('-----BEGIN PUBLIC KEY-----')) {
+      throw new ValidationError('the flow public key must be a PEM "BEGIN PUBLIC KEY" block');
+    }
+    const form = new URLSearchParams({ business_public_key: publicKeyPem });
+    const { body } = await this.#graph('POST', this.#url(`${this.phoneNumberId}/whatsapp_business_encryption`), { form });
+    return body?.success === true;
+  }
+
+  /** The key Meta holds for this number, and whether its signature status is VALID or MISMATCH. */
+  async getFlowPublicKey() {
+    const { body } = await this.#graph('GET', this.#url(`${this.phoneNumberId}/whatsapp_business_encryption`));
+    const entry = Array.isArray(body?.data) ? body.data[0] ?? {} : body ?? {};
+    return { publicKey: entry.business_public_key ?? '', status: entry.business_public_key_signature_status ?? '' };
+  }
+
   async deleteMedia(mediaId) {
     if (typeof mediaId !== 'string' || !MEDIA_ID.test(mediaId)) throw new ValidationError('media id is not valid');
     const { body } = await this.#graph('DELETE', this.#url(`${mediaId}?phone_number_id=${encodeURIComponent(this.phoneNumberId)}`));

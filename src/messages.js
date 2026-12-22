@@ -35,6 +35,12 @@ export const LIMITS = {
   sectionTitle: 24,
   ctaText: 20,
   filename: 240,
+  flowCta: 30,
+  products: 30,
+  productBody: 1024,
+  contacts: 257,
+  coupon: 20,
+  templateButtons: 10,
 };
 
 export const MEDIA_KINDS = ['image', 'audio', 'video', 'document', 'sticker'];
@@ -116,7 +122,14 @@ function templateParams(value, where) {
   });
 }
 
-export function templateMessage(to, { name, language = 'en_US', bodyParams = [], headerParams = [], replyTo } = {}) {
+const TEMPLATE_BUTTONS = ['quick_reply', 'url', 'copy_code'];
+
+/**
+ * A template message. Beyond text parameters it takes a media header (image, video or
+ * a PDF document, by id or link) and values for the template's buttons: a quick-reply
+ * payload, the suffix of a dynamic URL, or the coupon a copy-code button copies.
+ */
+export function templateMessage(to, { name, language = 'en_US', bodyParams = [], headerParams = [], headerMedia, buttons = [], replyTo } = {}) {
   assertRecipient(to);
   if (typeof name !== 'string' || !TEMPLATE_NAME.test(name)) {
     fail(`template name must be lowercase letters, digits and underscores, got ${JSON.stringify(name)}`);
@@ -126,9 +139,34 @@ export function templateMessage(to, { name, language = 'en_US', bodyParams = [],
   }
   const header = templateParams(headerParams, 'headerParams');
   const body = templateParams(bodyParams, 'bodyParams');
+  if (headerMedia && header.length) fail('a template header is either text parameters or media, not both');
   const components = [];
   if (header.length) components.push({ type: 'header', parameters: header.map((text) => ({ type: 'text', text })) });
+  if (headerMedia) {
+    if (typeof headerMedia !== 'object') fail('headerMedia must be an object like { type: "image", link: "https://..." }');
+    const { type, ...rest } = headerMedia;
+    if (!['image', 'video', 'document'].includes(type)) fail('headerMedia.type must be image, video or document');
+    if (rest.caption) fail('Meta does not take a caption on a template media header');
+    components.push({ type: 'header', parameters: [{ type, [type]: mediaObject(type, rest, 'headerMedia') }] });
+  }
   if (body.length) components.push({ type: 'body', parameters: body.map((text) => ({ type: 'text', text })) });
+  if (!Array.isArray(buttons)) fail('buttons must be an array');
+  if (buttons.length > LIMITS.templateButtons) fail(`a template has at most ${LIMITS.templateButtons} buttons`);
+  const indexes = [];
+  for (const [i, button] of buttons.entries()) {
+    const where = `buttons[${i}]`;
+    if (!button || typeof button !== 'object') fail(`${where} must be an object`);
+    if (!TEMPLATE_BUTTONS.includes(button.type)) fail(`${where}.type must be one of ${TEMPLATE_BUTTONS.join(', ')}`);
+    const index = button.index ?? i;
+    if (!Number.isInteger(index) || index < 0 || index > 9) fail(`${where}.index must be a whole number from 0 to 9`);
+    indexes.push(String(index));
+    let parameter;
+    if (button.type === 'quick_reply') parameter = { type: 'payload', payload: str(button.payload, `${where}.payload`, { max: 1000 }) };
+    if (button.type === 'url') parameter = { type: 'text', text: str(button.text, `${where}.text`, { max: 2000 }) };
+    if (button.type === 'copy_code') parameter = { type: 'coupon_code', coupon_code: str(button.code, `${where}.code`, { max: LIMITS.coupon }) };
+    components.push({ type: 'button', sub_type: button.type, index, parameters: [parameter] });
+  }
+  unique(indexes, 'button index');
   return withContext(
     {
       messaging_product: 'whatsapp',
@@ -276,6 +314,174 @@ export function locationMessage(to, { latitude, longitude, name, address, replyT
   );
 }
 
+/**
+ * A WhatsApp Flow: a form the customer fills in without leaving the chat. The answers
+ * come back as a webhook message with message.flow.response. Send exactly one of
+ * flowId or flowName; screen and data open the flow on its first screen with values.
+ */
+export function flowMessage(to, { text, label, flowId, flowName, flowToken, screen, data, mode, action = 'navigate', header: head, footer: foot, replyTo } = {}) {
+  str(text, 'text', { max: LIMITS.buttonsBody });
+  str(label, 'label', { max: LIMITS.flowCta });
+  if (/\p{Extended_Pictographic}/u.test(label)) fail('label must not contain emoji, Meta advises plain text on the flow button');
+  if ((flowId ? 1 : 0) + (flowName ? 1 : 0) !== 1) fail('a flow needs exactly one of "flowId" or "flowName"');
+  if (flowId !== undefined && !/^\d{1,32}$/.test(String(flowId))) fail('flowId must be the numeric id of the flow');
+  if (flowName !== undefined) str(flowName, 'flowName', { max: 200 });
+  if (!['navigate', 'data_exchange'].includes(action)) fail('action must be "navigate" or "data_exchange"');
+  if (mode !== undefined && !['draft', 'published'].includes(mode)) fail('mode must be "draft" or "published"');
+  const parameters = {
+    flow_message_version: '3',
+    ...(flowToken !== undefined ? { flow_token: str(flowToken, 'flowToken', { max: 1000 }) } : {}),
+    ...(flowId ? { flow_id: String(flowId) } : { flow_name: flowName }),
+    flow_cta: label,
+    ...(mode ? { mode } : {}),
+    flow_action: action,
+  };
+  if (action === 'navigate') {
+    if (data !== undefined && (typeof data !== 'object' || data === null || Array.isArray(data) || !Object.keys(data).length)) {
+      fail('data must be a non-empty object');
+    }
+    if (screen !== undefined || data !== undefined) {
+      parameters.flow_action_payload = {
+        screen: screen === undefined ? 'FIRST_ENTRY_SCREEN' : str(screen, 'screen', { max: 200 }),
+        ...(data !== undefined ? { data: JSON.stringify(data) } : {}),
+      };
+    }
+  } else if (screen !== undefined || data !== undefined) {
+    fail('screen and data only go with action "navigate"; with "data_exchange" your flow endpoint answers instead');
+  }
+  const h = head === undefined || head === null || head === '' ? undefined : { type: 'text', text: str(head, 'header', { max: LIMITS.header }) };
+  const f = footer(foot);
+  return interactive(
+    to,
+    { type: 'flow', ...(h ? { header: h } : {}), body: { text }, ...(f ? { footer: f } : {}), action: { name: 'flow', parameters } },
+    replyTo
+  );
+}
+
+const retailerId = (value, where) => str(typeof value === 'number' ? String(value) : value, where, { max: 100, trimmed: true });
+const catalogId = (value) => {
+  const id = typeof value === 'number' ? String(value) : value;
+  if (typeof id !== 'string' || !/^\d{1,32}$/.test(id)) fail('catalogId must be the numeric id of your Meta catalog');
+  return id;
+};
+
+/** One product from your catalog, with its picture, title and price. Meta takes no header here. */
+export function productMessage(to, { catalogId: catalog, productId, text, footer: foot, replyTo } = {}) {
+  const body = str(text, 'text', { max: LIMITS.productBody, required: false });
+  const f = footer(foot);
+  return interactive(
+    to,
+    {
+      type: 'product',
+      ...(body ? { body: { text: body } } : {}),
+      ...(f ? { footer: f } : {}),
+      action: { catalog_id: catalogId(catalog), product_retailer_id: retailerId(productId, 'productId') },
+    },
+    replyTo
+  );
+}
+
+/** Up to 30 products in up to 10 sections. Meta requires the text header on this one. */
+export function productListMessage(to, { catalogId: catalog, header: head, text, footer: foot, sections, replyTo } = {}) {
+  str(head, 'header', { max: LIMITS.header });
+  str(text, 'text', { max: LIMITS.productBody });
+  if (!Array.isArray(sections) || sections.length < 1 || sections.length > LIMITS.sections) {
+    fail(`sections must be an array of 1 to ${LIMITS.sections} sections`);
+  }
+  let count = 0;
+  const ids = [];
+  const built = sections.map((section, s) => {
+    if (!section || typeof section !== 'object') fail(`sections[${s}] must be an object with "productIds"`);
+    const title = str(section.title, `sections[${s}].title`, { max: LIMITS.sectionTitle, required: sections.length > 1 });
+    if (!Array.isArray(section.productIds) || !section.productIds.length) fail(`sections[${s}].productIds needs at least one product`);
+    const items = section.productIds.map((id, i) => {
+      count += 1;
+      const value = retailerId(id, `sections[${s}].productIds[${i}]`);
+      ids.push(value);
+      return { product_retailer_id: value };
+    });
+    return { ...(title ? { title } : {}), product_items: items };
+  });
+  if (count > LIMITS.products) fail(`a product list holds ${LIMITS.products} products across all sections, this one has ${count}`);
+  unique(ids, 'product');
+  const f = footer(foot);
+  return interactive(
+    to,
+    { type: 'product_list', header: { type: 'text', text: head }, body: { text }, ...(f ? { footer: f } : {}), action: { catalog_id: catalogId(catalog), sections: built } },
+    replyTo
+  );
+}
+
+/** The whole catalog behind one "View catalog" button, with one product as the thumbnail. */
+export function catalogMessage(to, { text, thumbnailProductId, footer: foot, replyTo } = {}) {
+  str(text, 'text', { max: LIMITS.productBody });
+  const f = footer(foot);
+  return interactive(
+    to,
+    {
+      type: 'catalog_message',
+      body: { text },
+      ...(f ? { footer: f } : {}),
+      action: {
+        name: 'catalog_message',
+        ...(thumbnailProductId !== undefined ? { parameters: { thumbnail_product_retailer_id: retailerId(thumbnailProductId, 'thumbnailProductId') } } : {}),
+      },
+    },
+    replyTo
+  );
+}
+
+const CONTACT_LISTS = {
+  phones: ['phone', 'type', 'wa_id'],
+  emails: ['email', 'type'],
+  urls: ['url', 'type'],
+  addresses: ['street', 'city', 'state', 'zip', 'country', 'country_code', 'type'],
+};
+
+/**
+ * Contact cards, in Meta's own field names. name.formatted_name is the only required
+ * field; a phone with a wa_id gets Message and Save buttons, one without gets Invite.
+ */
+export function contactsMessage(to, { contacts, replyTo } = {}) {
+  if (!Array.isArray(contacts) || contacts.length < 1 || contacts.length > LIMITS.contacts) {
+    fail(`contacts must be an array of 1 to ${LIMITS.contacts} contacts`);
+  }
+  const built = contacts.map((contact, c) => {
+    const where = `contacts[${c}]`;
+    if (!contact || typeof contact !== 'object') fail(`${where} must be an object`);
+    const out = {};
+    const name = contact.name ?? {};
+    out.name = { formatted_name: str(name.formatted_name, `${where}.name.formatted_name`, { max: 1000 }) };
+    for (const key of ['first_name', 'last_name', 'middle_name', 'suffix', 'prefix']) {
+      if (name[key] !== undefined) out.name[key] = str(name[key], `${where}.name.${key}`, { max: 1000 });
+    }
+    for (const [list, keys] of Object.entries(CONTACT_LISTS)) {
+      if (contact[list] === undefined) continue;
+      if (!Array.isArray(contact[list])) fail(`${where}.${list} must be an array`);
+      out[list] = contact[list].map((item, i) => {
+        if (!item || typeof item !== 'object') fail(`${where}.${list}[${i}] must be an object`);
+        const entry = {};
+        for (const key of keys) if (item[key] !== undefined) entry[key] = str(String(item[key]), `${where}.${list}[${i}].${key}`, { max: 1000 });
+        if (!Object.keys(entry).length) fail(`${where}.${list}[${i}] is empty`);
+        if (entry.wa_id !== undefined && !/^\d{6,15}$/.test(entry.wa_id)) fail(`${where}.${list}[${i}].wa_id must be digits only`);
+        if (entry.email !== undefined && !/^[^\s@]+@[^\s@]+$/.test(entry.email)) fail(`${where}.${list}[${i}].email is not an email address`);
+        return entry;
+      });
+    }
+    if (contact.org !== undefined) {
+      out.org = {};
+      for (const key of ['company', 'department', 'title']) if (contact.org[key] !== undefined) out.org[key] = str(contact.org[key], `${where}.org.${key}`, { max: 1000 });
+    }
+    if (contact.birthday !== undefined) {
+      if (typeof contact.birthday !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(contact.birthday)) fail(`${where}.birthday must be YYYY-MM-DD`);
+      out.birthday = contact.birthday;
+    }
+    return out;
+  });
+  assertRecipient(to);
+  return withContext({ messaging_product: 'whatsapp', to, type: 'contacts', contacts: built }, replyTo);
+}
+
 /** A reaction on one of the customer's messages. An empty emoji removes it. */
 export function reactionMessage(to, { messageId, emoji = '' } = {}) {
   str(messageId, 'messageId');
@@ -287,7 +493,7 @@ export function reactionMessage(to, { messageId, emoji = '' } = {}) {
  * One entry point for every kind, used by the rules, the HTTP API and code handlers:
  * a reply object { kind, ...fields } in, the Cloud API payload out.
  */
-export const REPLY_KINDS = ['text', 'template', ...MEDIA_KINDS, 'buttons', 'list', 'cta_url', 'location', 'reaction'];
+export const REPLY_KINDS = ['text', 'template', ...MEDIA_KINDS, 'buttons', 'list', 'cta_url', 'location', 'reaction', 'flow', 'product', 'product_list', 'catalog', 'contacts'];
 
 export function buildMessage(to, reply) {
   if (!reply || typeof reply !== 'object' || Array.isArray(reply)) fail('message must be an object with a "kind"');
@@ -307,6 +513,16 @@ export function buildMessage(to, reply) {
       return locationMessage(to, fields);
     case 'reaction':
       return reactionMessage(to, fields);
+    case 'flow':
+      return flowMessage(to, fields);
+    case 'product':
+      return productMessage(to, fields);
+    case 'product_list':
+      return productListMessage(to, fields);
+    case 'catalog':
+      return catalogMessage(to, fields);
+    case 'contacts':
+      return contactsMessage(to, fields);
     default:
       if (MEDIA_KINDS.includes(kind)) return mediaMessage(to, kind, fields);
       return fail(`message kind must be one of ${REPLY_KINDS.join(', ')}, got ${JSON.stringify(kind)}`);
@@ -330,6 +546,16 @@ export function summarize(reply) {
       return `📍 ${reply.name ?? ''} ${reply.address ?? ''} (${reply.latitude}, ${reply.longitude})`.replace(/\s+/g, ' ').trim();
     case 'reaction':
       return `reacted ${reply.emoji || '(removed)'}`;
+    case 'flow':
+      return `${reply.text}  ▤ ${reply.label}`;
+    case 'product':
+      return `🛍 ${reply.productId}${reply.text ? `: ${reply.text}` : ''}`;
+    case 'product_list':
+      return `${reply.header}: ${reply.sections.flatMap((s) => s.productIds).length} products`;
+    case 'catalog':
+      return `${reply.text}  🛍 View catalog`;
+    case 'contacts':
+      return `👤 ${reply.contacts.map((c) => c.name?.formatted_name).join(', ')}`;
     default:
       return `${reply.kind}${reply.caption ? `: ${reply.caption}` : ''}${reply.filename ? ` (${reply.filename})` : ''}`;
   }

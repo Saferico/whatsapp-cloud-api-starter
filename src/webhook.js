@@ -64,7 +64,11 @@ function textOf(message) {
     case 'button':
       return message.button?.text ?? '';
     case 'interactive':
-      return message.interactive?.button_reply?.title ?? message.interactive?.list_reply?.title ?? '';
+      return message.interactive?.button_reply?.title ?? message.interactive?.list_reply?.title ?? message.interactive?.nfm_reply?.body ?? '';
+    case 'order':
+      return message.order?.text ?? '';
+    case 'contacts':
+      return (message.contacts ?? []).map((c) => c.name?.formatted_name ?? '').filter(Boolean).join(', ');
     case 'reaction':
       return message.reaction?.emoji ?? '';
     case 'image':
@@ -102,6 +106,37 @@ function mediaOf(message) {
   };
 }
 
+/** A completed WhatsApp Flow: its answers, parsed, and the flow_token you sent with it. */
+function flowOf(message) {
+  const reply = message.type === 'interactive' && message.interactive?.type === 'nfm_reply' ? message.interactive.nfm_reply : null;
+  if (!reply) return null;
+  let response = null;
+  try {
+    response = typeof reply.response_json === 'string' ? JSON.parse(reply.response_json) : reply.response_json ?? null;
+  } catch {
+    response = null;
+  }
+  if (response !== null && (typeof response !== 'object' || Array.isArray(response))) response = null;
+  return { name: reply.name ?? 'flow', response, flowToken: typeof response?.flow_token === 'string' ? response.flow_token : '' };
+}
+
+/** A cart sent from your catalog. Totals are per currency, because a cart can mix them. */
+function orderOf(message) {
+  if (message.type !== 'order' || !message.order) return null;
+  const items = (message.order.product_items ?? []).map((item) => ({
+    productId: String(item.product_retailer_id ?? ''),
+    quantity: Number(item.quantity ?? 0),
+    price: Number(item.item_price ?? 0),
+    currency: String(item.currency ?? ''),
+  }));
+  const totals = {};
+  for (const item of items) {
+    if (!Number.isFinite(item.quantity) || !Number.isFinite(item.price)) continue;
+    totals[item.currency] = Math.round(((totals[item.currency] ?? 0) + item.quantity * item.price) * 100) / 100;
+  }
+  return { catalogId: String(message.order.catalog_id ?? ''), text: message.order.text ?? '', items, totals };
+}
+
 function locationOf(message) {
   if (message.type !== 'location' || !message.location) return null;
   const { latitude, longitude, name = '', address = '' } = message.location;
@@ -132,6 +167,9 @@ export function parseWebhook(payload) {
           replyId: replyIdOf(message),
           media: mediaOf(message),
           location: locationOf(message),
+          flow: flowOf(message),
+          order: orderOf(message),
+          contacts: message.type === 'contacts' && Array.isArray(message.contacts) ? message.contacts : null,
           replyTo: message.context?.id ?? '',
           errors: Array.isArray(message.errors) ? message.errors : [],
           name: contacts.get(message.from) ?? '',

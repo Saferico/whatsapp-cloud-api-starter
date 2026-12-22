@@ -4,12 +4,12 @@
 
 **1분 안에 동작하는 모습을 볼 수 있는 WhatsApp Cloud API 봇: webhook, 서명 검증, 전송 호출, 템플릿 하나, 그리고 JSON 파일에 적은 규칙.**
 
-[![version](https://img.shields.io/badge/version-1.2.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.2.0)
+[![version](https://img.shields.io/badge/version-1.3.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.3.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-88%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-105%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
-![rules](https://img.shields.io/badge/rules-11-2ea44f)
+![rules](https://img.shields.io/badge/rules-14-2ea44f)
 
 ![인스펙터: 메시지 세 개를 입력하면 각각 서명된 webhook으로 도착하고, 규칙과 일치하며, 답장이 Graph 호출이 실제로 받은 본문으로 나타난다](docs/hero.gif)
 
@@ -38,7 +38,7 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 | --- | --- |
 | <img src="docs/screenshot-inspector.png" width="460" alt="대화와 이벤트 로그가 나란히 있는 인스펙터"> | **인스펙터.** `npm run mock`을 실행하고 고객처럼 입력합니다. 각 메시지는 서명된 webhook으로 도착하고, 일치한 규칙이 그 줄에 표시되며, 채팅에 보이는 답장은 Graph 호출이 실제로 받은 본문입니다. 마지막 줄은 서명이 없는 실제 webhook이고 서명 검증에서 거절된 것입니다. |
 | <img src="docs/screenshot-template.png" width="300" alt="템플릿 전송 지점의 이벤트 로그와 JSON 페이로드"> | **템플릿을 처음부터 끝까지.** "order status"가 템플릿 규칙과 일치하고, 앱이 보낸 페이로드는 `en_US`의 `order_update`이며 본문 매개변수 세 개가 메시지와 규칙에서 채워집니다. |
-| <img src="docs/screenshot-tests.png" width="460" alt="테스트 실행 끝: 88개 통과"> | **테스트.** `npm test`: 핸드셰이크, 서명, 파서, 규칙, Graph 클라이언트, 모형, 그리고 webhook에서 답장까지의 전체 경로를 다루는 88개. 실제 실행의 마지막 화면입니다. |
+| <img src="docs/screenshot-tests.png" width="460" alt="테스트 실행 끝: 105개 통과"> | **테스트.** `npm test`: 핸드셰이크, 서명, 파서, 규칙, Graph 클라이언트, 모형, 그리고 webhook에서 답장까지의 전체 경로를 다루는 105개. 실제 실행의 마지막 화면입니다. |
 | <img src="docs/screenshot-send.png" width="420" alt="npm run send와 정확한 Graph 페이로드를 보여 주는 터미널"> | **전송 호출.** 모형 모드의 `npm run send`는 앱이 Meta로 보낼 정확한 요청과 API가 돌려준 id를 출력합니다. 어디로도 전송되지 않습니다. |
 
 ## 무엇이 들어 있나
@@ -48,7 +48,7 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 | 🔌 | **webhook의 양쪽** | `GET /webhook`은 Meta의 verify-token 핸드셰이크에 challenge로 응답합니다. `POST /webhook`은 원본 본문의 HMAC으로 `X-Hub-Signature-256`을 검증하고 상수 시간에 비교합니다. |
 | ✍️ | **전송 호출** | 자유 형식 텍스트를 위한 `POST /api/send`와 `npm run send`. 24시간 창은 필요한 곳에서 설명합니다. |
 | 📨 | **템플릿 예제 하나** | 본문 매개변수 세 개를 가진 `order_update`: 규칙 답장으로, `POST /api/send-template`으로, 그리고 `npm run send-template`으로. |
-| 🧠 | **JSON 파일의 규칙** | `config/rules.json`: 규칙 11개, 먼저 일치하는 것이 이김, `contains_any`·`equals_any`·`starts_with`·`regex`·`always`, 메시지 유형으로 필터, `{{first_name}}` 형식 자리표시자. 잘못된 파일은 규칙 이름과 이유를 붙여 거절됩니다. |
+| 🧠 | **JSON 파일의 규칙** | `config/rules.json`: 규칙 14개, 먼저 일치하는 것이 이김, `contains_any`·`equals_any`·`starts_with`·`regex`·`always`, 메시지 유형으로 필터, `{{first_name}}` 형식 자리표시자. 잘못된 파일은 규칙 이름과 이유를 붙여 거절됩니다. |
 | 🧪 | **Graph API 로컬 모형** | `src/mock-graph.js`가 `POST /{version}/{phone-number-id}/messages`에 Meta와 같은 모양으로 응답하므로, 전송 경로 전체가 Meta 앱도 토큰도 전화번호도 없이 동작합니다. |
 | 🖥️ | **인스펙터** | 앱 자체의 이벤트 로그를 읽는 개발용 페이지: 들어온 webhook, 일치한 규칙, 나간 Graph 호출과 그 페이로드. |
 | 🔁 | **재시도에 안전** | Meta는 webhook을 다시 보냅니다. 메시지 id에는 한 번만 답하고 10분 동안 기억합니다(`WA_DEDUPE_TTL`). |
@@ -56,6 +56,9 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 | 🔘 | **버튼, 목록, 링크, 위치, 반응** | 답장 버튼 최대 3개, 최대 10행의 목록, URL 버튼, 위치, 반응, 고객 메시지를 인용하는 답장. `src/messages.js`의 모든 빌더가 Meta 문서의 제한을 지키므로 21자 버튼 제목은 보내기 전에 실패합니다. |
 | 🧩 | **규칙 옆의 여러분의 코드** | `WA_HANDLER=examples/handler.mjs`: 규칙보다 먼저 실행되는 `onMessage(message, ctx)`가 답장을 돌려주거나, 아무것도 보내지 않거나, 규칙에 맡깁니다. 예제는 고객의 사진을 내려받아 반응하고 인용합니다. 코드가 예외를 던지면 기록되고 규칙이 답합니다. |
 | 🐳 | **설치 단계 없는 Dockerfile** | `docker build -t wa-starter . && docker run --env-file .env -e HOST=0.0.0.0 -p 3000:3000 wa-starter`. 이미지는 `node:22-alpine`과 이 저장소뿐이며 `node` 사용자로 실행되고 `/health`로 상태를 확인합니다. |
+| 📝 | **WhatsApp Flows 처음부터 끝까지** | Flow를 보내고(`kind: "flow"`), 작성된 양식을 `message.flow.response`로 받고, Meta의 암호화된 데이터 엔드포인트에 `POST /flows`로 답합니다. RSA-OAEP-SHA256과 AES-128-GCM(IV 반전), 서명 확인, Meta가 기대하는 `421` / `427` / `432`, 상태 확인 자동 응답. `npm run flow-keys`가 2048비트 키 쌍을 만들고 공개 키를 올리며, `POST /mock/flow`가 로컬에서 Meta 역할을 합니다. |
+| 🛍️ | **상품, 카탈로그, 주문** | 단일 상품, 최대 30개 상품 목록, 카탈로그 메시지. 고객이 보낸 장바구니는 상품과 통화별 합계와 함께 `message.order`로 도착하고, 포함된 `order-received` 규칙이 확인합니다. |
+| 👤 | **연락처 카드와 더 풍부한 템플릿** | 연락처 카드를 보내고(`wa_id`, 이메일, 생일 확인) 고객이 보낸 카드를 읽습니다. 템플릿은 이미지·동영상·PDF 헤더와 빠른 답장·동적 URL·코드 복사 버튼 값을 받습니다. |
 | 🔒 | **비밀은 로그에 남기지 않음** | 액세스 토큰은 출력되는 모든 곳에서 가려지고 이벤트 로그에 저장되지 않습니다. `ADMIN_TOKEN`을 설정하면 두 전송 엔드포인트에 토큰이 필요합니다. |
 | 🧾 | **조치할 수 있는 오류** | 전송 실패는 `GraphError`를 던지고 HTTP 상태, Meta의 `code`, `error_subcode`, `fbtrace_id`를 보존합니다. |
 | ⚙️ | **의존성 없음** | `node:http`, `node:crypto`, `node:test`. `package.json`의 `dependencies`와 `devDependencies`는 비어 있습니다. |
@@ -66,13 +69,13 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 
 | 항목 | 숫자 | 측정 방법 |
 | --- | --- | --- |
-| 테스트 스위트 | **88개, 0.77초** | `npm test`, Node 테스트 러너 자체의 시간 |
-| 콜드 스타트부터 첫 `200`까지 | **110.1 ms** (5회 중앙값) | 새 프로세스에서 `node src/server.js --mock`을 띄우고 `/health`를 2 ms마다 조회. 5회는 132.8, 104.1, 118.3, 101.0, 110.1 ms |
-| webhook 수신부터 답장 전송까지 | **3.3 ms** (20회 중앙값) | localhost에서 서명된 `POST /webhook`을 보내고 응답이 돌아올 때까지 측정. 답장은 모형 Graph를 거칩니다 |
-| 규칙 일치 | **메시지당 5.6 µs** | 포함된 규칙 11개에 `matchRule`을 1000개 메시지로 한 번 실행 |
-| 규칙 수 | **11** | `config/rules.json`에서 센 값 |
+| 테스트 스위트 | **105개, 1.20초** | `npm test`, Node 테스트 러너 자체의 시간 |
+| 콜드 스타트부터 첫 `200`까지 | **127.2 ms** (5회 중앙값) | 새 프로세스에서 `node src/server.js --mock`을 띄우고 `/health`를 2 ms마다 조회. 5회는 151.6, 127.2, 161.5, 106.0, 125.2 ms |
+| webhook 수신부터 답장 전송까지 | **1.6 ms** (20회 중앙값) | localhost에서 서명된 `POST /webhook`을 보내고 응답이 돌아올 때까지 측정. 답장은 모형 Graph를 거칩니다 |
+| 규칙 일치 | **메시지당 5.0 µs** | 포함된 규칙 14개에 `matchRule`을 1000개 메시지로 한 번 실행 |
+| 규칙 수 | **14** | `config/rules.json`에서 센 값 |
 | 언어 | **README 7개**, 규칙은 아랍어와 영어 텍스트에 일치 | 이 저장소의 파일 |
-| 코드 | `src/` **2373줄**(JS와 인스펙터 페이지), 테스트 1237줄 | `cat src/*.js src/*.html \| wc -l`, `cat test/*.js \| wc -l` |
+| 코드 | `src/` **2987줄**(JS와 인스펙터 페이지), 테스트 1529줄 | `cat src/*.js src/*.html \| wc -l`, `cat test/*.js \| wc -l` |
 | 실행 시 의존성 | **0** | `package.json`에 `dependencies`도 `devDependencies`도 없고 설치 단계도 없음 |
 
 장비: Intel Xeon 2.30 GHz 4 vCPU, 16 GB RAM, Linux 6.18, Node 22.24.0. 지연 수치는 모형을 상대로 한 localhost 수치입니다. 인터넷에서는 Meta까지의 왕복이 두세 자릿수 더 큽니다.
@@ -90,6 +93,7 @@ flowchart TD
     src_app_js["app.js"]
     src_config_js["config.js"]
     src_env_js["env.js"]
+    src_flows_js["flows.js"]
     src_inspector_html["inspector.html"]
     src_inspector_js["inspector.js"]
     src_messages_js["messages.js"]
@@ -101,9 +105,11 @@ flowchart TD
   end
   subgraph scripts["scripts"]
     scripts_bench_mjs["bench.mjs"]
+    scripts_flow_keys_mjs["flow-keys.mjs"]
     scripts_send_template_mjs["send-template.mjs"]
     scripts_send_mjs["send.mjs"]
   end
+  src_app_js --> src_flows_js
   src_app_js --> src_inspector_js
   src_app_js --> src_messages_js
   src_app_js --> src_mock_graph_js
@@ -121,6 +127,11 @@ flowchart TD
   scripts_bench_mjs --> src_config_js
   scripts_bench_mjs --> src_rules_js
   scripts_bench_mjs --> src_webhook_js
+  scripts_flow_keys_mjs --> src_config_js
+  scripts_flow_keys_mjs --> src_env_js
+  scripts_flow_keys_mjs --> src_flows_js
+  scripts_flow_keys_mjs --> src_mock_graph_js
+  scripts_flow_keys_mjs --> src_whatsapp_js
   scripts_send_template_mjs --> src_config_js
   scripts_send_template_mjs --> src_env_js
   scripts_send_template_mjs --> src_mock_graph_js
@@ -154,7 +165,7 @@ flowchart TD
 - **미디어 저장소가 아닙니다.** 미디어는 요청할 때 내려받아 여러분의 코드에 넘깁니다. 대신 저장하거나 받아쓰지 않습니다.
 - **영속적이지 않다.** 이벤트 로그와 중복 기억은 메모리에 있고 재시작하면 사라집니다.
 - **컴플라이언스 도구가 아니다.** 옵트인 기록, 24시간 창, Meta의 상거래 규칙은 사용자의 책임입니다. 앱은 어디에 적용되는지 설명하지만 대신 강제할 수 없습니다.
-- **Graph API 전체가 아닙니다.** 텍스트, 텍스트 매개변수가 있는 템플릿, 미디어, 답장 버튼, 목록, URL 버튼, 위치, 반응, 읽음 확인과 입력 중 표시를 다룹니다. Flows, 상품 카탈로그, 연락처 카드, 템플릿 미디어 헤더는 구현되지 않았습니다.
+- **Graph API 전체가 아닙니다.** 텍스트, 미디어 헤더와 버튼 값이 있는 템플릿, 미디어, 답장 버튼, 목록, URL 버튼, WhatsApp Flows, 상품과 카탈로그 메시지, 주문, 연락처 카드, 위치, 반응, 읽음 확인과 입력 중 표시를 다룹니다. 통화, 결제, 그룹, 관리용 엔드포인트(템플릿 생성, 번호 등록)는 구현되지 않았습니다.
 
 ## 로드맵
 
@@ -162,7 +173,7 @@ flowchart TD
 
 - [x] 미디어: 들어온 이미지나 음성을 내려받고, 업로드해 되돌려 보내기 (1.2)
 - [x] 인터랙티브 답장: 버튼과 목록, 수신과 발신 (1.2)
-- [ ] 헤더 매개변수와 URL 버튼이 있는 두 번째 템플릿 형태
+- [x] 헤더 매개변수와 URL 버튼이 있는 두 번째 템플릿 형태 (1.3)
 - [ ] 이벤트 로그와 중복 기억을 위한 선택적 SQLite 저장소
 - [ ] 앱 앞에서 TLS를 종료하는 `docker compose up` 경로
 - [x] 텍스트 일치만이 아니라 작은 답장 메뉴에서 읽는 규칙 (1.2)
@@ -172,7 +183,7 @@ flowchart TD
 ## 기여
 
 ```bash
-npm test          # 88개, 약 0.5초
+npm test          # 105개, 약 1초
 npm run mock      # 앱과 인스펙터가 http://127.0.0.1:3000
 npm run bench     # 이 README의 숫자를 다시 측정
 ```

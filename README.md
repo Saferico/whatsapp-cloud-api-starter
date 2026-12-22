@@ -2,14 +2,14 @@
 
 **English** · [العربية](README.ar.md) · [中文](README.zh-CN.md) · [Español](README.es.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Português (BR)](README.pt-BR.md)
 
-**A WhatsApp Cloud API bot you can watch working in one minute: webhook, signature check, text, templates, media, buttons and lists, rules in a JSON file, and your own code when the rules are not enough.**
+**A WhatsApp Cloud API bot you can watch working in one minute: webhook, signature check, text, templates, media, buttons and lists, WhatsApp Flows with the encrypted endpoint, products and orders, rules in a JSON file, and your own code when the rules are not enough.**
 
-[![version](https://img.shields.io/badge/version-1.2.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.2.0)
+[![version](https://img.shields.io/badge/version-1.3.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.3.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-88%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-105%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
-![rules](https://img.shields.io/badge/rules-11-2ea44f)
+![rules](https://img.shields.io/badge/rules-14-2ea44f)
 
 ![The inspector: three messages typed in, each one arriving as a signed webhook, matching a rule, and the reply appearing as the body the Graph call received](docs/hero.gif)
 
@@ -38,7 +38,7 @@ Open <http://127.0.0.1:3000> and type a message. Node 20 or newer, no `npm insta
 | --- | --- |
 | <img src="docs/screenshot-inspector.png" width="460" alt="The inspector with a conversation and the event log beside it"> | **The inspector.** `npm run mock`, then type as the customer. Each message arrives as a signed webhook, the rule that matched is named on the line, and the reply shown in the chat is the body the Graph call actually received. The last line is a real unsigned webhook, refused by the signature check. |
 | <img src="docs/screenshot-template.png" width="300" alt="The event log at the template send, with its JSON payload"> | **A template, end to end.** "order status" matches the template rule, and the payload the app posted is `order_update` in `en_US` with its three body parameters filled from the message and the rule. |
-| <img src="docs/screenshot-tests.png" width="460" alt="The end of the test run: 88 passing"> | **The tests.** `npm test`: 88 tests over the handshake, the signature, the parser, the rules, every message builder against Meta's limits, media upload and download, retries, the mock, and the full webhook-to-reply path. This is the end of a real run. |
+| <img src="docs/screenshot-tests.png" width="460" alt="The end of the test run: 105 passing"> | **The tests.** `npm test`: 105 tests over the handshake, the signature, the parser, the rules, every message builder against Meta's limits, media upload and download, retries, the mock, and the full webhook-to-reply path. This is the end of a real run. |
 | <img src="docs/screenshot-send.png" width="420" alt="A terminal showing npm run send and the exact Graph payload"> | **The send call.** `npm run send` in mock mode prints the exact request the app would post to Meta, then the id the API answered with. Nothing is sent anywhere. |
 
 ## What is in it
@@ -50,12 +50,15 @@ Open <http://127.0.0.1:3000> and type a message. Node 20 or newer, no `npm insta
 | 🖼️ | **Media both ways** | Send an image, audio, video, document or sticker by https link or uploaded id; `client.uploadMedia()` checks Meta's types and size limits first. Inbound media is parsed, and `downloadMedia()` fetches it with the bearer token sent only to Meta's own hosts, a size cap, and the bytes checked against the sha256 Meta reported. |
 | 🔘 | **Buttons, lists, links, pins, reactions** | Up to 3 reply buttons, a list of up to 10 rows, a call-to-action URL button, a location pin, a reaction, and a reply that quotes the customer's message. Every builder in `src/messages.js` enforces Meta's documented limits, so a 21-character button title fails before it is sent. |
 | 📨 | **One template example** | `order_update` with three body parameters: as a rule reply, through `POST /api/send-template`, and from `npm run send-template`. |
-| 🧠 | **Rules in a JSON file** | `config/rules.json`: 11 rules, first match wins, `contains_any` / `equals_any` / `starts_with` / `regex` / `id_any` / `always`, filtered by message type, with `{{first_name}}`-style placeholders. A rule can answer with any message kind, and a tapped button is matched by its id, so the menu works in every language. Every reply is built once at start-up through the same code that sends it, so a mistake is refused with the rule name and Meta's limit. |
+| 🧠 | **Rules in a JSON file** | `config/rules.json`: 14 rules, first match wins, `contains_any` / `equals_any` / `starts_with` / `regex` / `id_any` / `always`, filtered by message type, with `{{first_name}}`-style placeholders. A rule can answer with any message kind, and a tapped button is matched by its id, so the menu works in every language. Every reply is built once at start-up through the same code that sends it, so a mistake is refused with the rule name and Meta's limit. |
 | 🧩 | **Your own code next to the rules** | `WA_HANDLER=examples/handler.mjs`: an `onMessage(message, ctx)` that runs before the rules and returns replies, nothing, or lets the rules answer. The example downloads a customer's photo, reacts to it and quotes it. A handler that throws is logged and the rules answer, so nobody is left without a reply. |
 | 🧪 | **A local mock of the Graph API** | `src/mock-graph.js` answers messages, media upload, media lookup, the authenticated download and delete the way Meta does, with Meta's error for an unknown media id, so the whole path runs with no Meta app, no token and no phone number. |
 | 🖥️ | **An inspector** | A dev page that reads the app's own event log: inbound webhook, matched rule, outgoing Graph call, and the payload. Buttons and list rows in a reply are clickable and go back in as the customer's tap, and a photo can be sent in as a customer. |
 | 🔁 | **Retry-safe, both directions** | Meta retries webhooks; a message id is answered once and remembered for 10 minutes (`WA_DEDUPE_TTL`). When Meta throttles a send (`429`, codes 4, 80007, 130429), the client waits for `Retry-After` and tries again, up to `WA_MAX_RETRIES`; any other error is not retried, because the message may already be out. |
 | 🐳 | **A Dockerfile with no install step** | `docker build -t wa-starter . && docker run --env-file .env -e HOST=0.0.0.0 -p 3000:3000 wa-starter`. The image is `node:22-alpine` and this repository, running as the `node` user, with a health check on `/health`. |
+| 📝 | **WhatsApp Flows, end to end** | Send a Flow (`kind: "flow"`), receive the finished form as `message.flow.response`, and answer Meta's encrypted data endpoint at `POST /flows`: RSA-OAEP-SHA256 and AES-128-GCM with the flipped IV, the signature checked, `421` / `427` / `432` where Meta expects them, and health checks answered for you. `npm run flow-keys` makes the 2048-bit key pair and uploads the public half; `POST /mock/flow` plays Meta's part locally. |
+| 🛍️ | **Products, catalogs and orders** | Single product, a product list of up to 30 items, and the catalog message. A cart the customer sends arrives as `message.order` with its items and a total per currency, and the shipped `order-received` rule confirms it. |
+| 👤 | **Contact cards and richer templates** | Send contact cards (checked `wa_id`, email and birthday) and read the ones customers send. Templates take an image, video or PDF header and values for quick-reply, dynamic URL and copy-code buttons. |
 | 📅 | **A Graph version Meta still serves** | `v26.0` by default. `v21.0`, which many tutorials still use, stops working on 21 January 2027. |
 | 🔒 | **Secrets stay out of the logs** | Every secret is masked where it is printed (at most the last 4 characters), the token is never stored in the event log, and mock mode never touches the real values in `.env`. |
 | 🛡️ | **A send API that is shut by default** | In live mode `/api/send` and `/api/send-template` refuse every call until `ADMIN_TOKEN` is set, and the token is compared in constant time. Bad input is a `400` with the reason, before anything reaches Meta. |
@@ -69,13 +72,13 @@ Every number below was measured on this tree, on the machine named under the tab
 
 | What | Number | How it was measured |
 | --- | --- | --- |
-| Test suite | **88 tests, 0.77 s** | `npm test`, the Node test runner's own timing |
-| Cold start to the first `200` | **110.1 ms** (median of 5) | `node src/server.js --mock` in a new process, polled at `/health` every 2 ms; the five runs were 132.8, 104.1, 118.3, 101.0 and 110.1 ms |
-| Webhook in to reply sent | **3.3 ms** (median of 20) | a signed `POST /webhook` over localhost, timed until the reply has gone through the mock Graph API (the `200` to Meta comes before that) |
-| Rule matching | **5.6 µs per message** | `matchRule` over the 11 shipped rules, 1,000 messages, one pass |
-| Rules | **11** | counted from `config/rules.json` |
+| Test suite | **105 tests, 1.20 s** | `npm test`, the Node test runner's own timing |
+| Cold start to the first `200` | **127.2 ms** (median of 5) | `node src/server.js --mock` in a new process, polled at `/health` every 2 ms; the five runs were 151.6, 127.2, 161.5, 106.0 and 125.2 ms |
+| Webhook in to reply sent | **1.6 ms** (median of 20) | a signed `POST /webhook` over localhost, timed until the reply has gone through the mock Graph API (the `200` to Meta comes before that) |
+| Rule matching | **5.0 µs per message** | `matchRule` over the 14 shipped rules, 1,000 messages, one pass |
+| Rules | **14** | counted from `config/rules.json` |
 | Languages | **7** READMEs, and rules that match Arabic and English text | the files in this repository |
-| Code | **2,373 lines** in `src/` (JS and the inspector page), 1,237 of tests | `cat src/*.js src/*.html \| wc -l` and `cat test/*.js \| wc -l` |
+| Code | **2,987 lines** in `src/` (JS and the inspector page), 1,529 of tests | `cat src/*.js src/*.html \| wc -l` and `cat test/*.js \| wc -l` |
 | Runtime dependencies | **0** | `package.json` has no `dependencies` and no `devDependencies`; there is no install step |
 
 Machine: four vCPUs on an Intel Xeon at 2.30 GHz, 16 GB RAM, Linux 6.18, Node 22.24.0. The latency numbers are localhost numbers against the mock: over the internet, the round trip to Meta dominates them by two or three orders of magnitude.
@@ -93,6 +96,7 @@ flowchart TD
     src_app_js["app.js"]
     src_config_js["config.js"]
     src_env_js["env.js"]
+    src_flows_js["flows.js"]
     src_inspector_html["inspector.html"]
     src_inspector_js["inspector.js"]
     src_messages_js["messages.js"]
@@ -104,9 +108,11 @@ flowchart TD
   end
   subgraph scripts["scripts"]
     scripts_bench_mjs["bench.mjs"]
+    scripts_flow_keys_mjs["flow-keys.mjs"]
     scripts_send_template_mjs["send-template.mjs"]
     scripts_send_mjs["send.mjs"]
   end
+  src_app_js --> src_flows_js
   src_app_js --> src_inspector_js
   src_app_js --> src_messages_js
   src_app_js --> src_mock_graph_js
@@ -124,6 +130,11 @@ flowchart TD
   scripts_bench_mjs --> src_config_js
   scripts_bench_mjs --> src_rules_js
   scripts_bench_mjs --> src_webhook_js
+  scripts_flow_keys_mjs --> src_config_js
+  scripts_flow_keys_mjs --> src_env_js
+  scripts_flow_keys_mjs --> src_flows_js
+  scripts_flow_keys_mjs --> src_mock_graph_js
+  scripts_flow_keys_mjs --> src_whatsapp_js
   scripts_send_template_mjs --> src_config_js
   scripts_send_template_mjs --> src_env_js
   scripts_send_template_mjs --> src_mock_graph_js
@@ -148,6 +159,8 @@ Three rules hold the design together:
 3. In the app's WhatsApp configuration, set the callback URL to `https://your-host/webhook` and the verify token to the same string as `WA_VERIFY_TOKEN`. Meta calls `GET /webhook` immediately; the app answers with the challenge.
 4. Subscribe to the `messages` field, then send a message to your test number. The reply comes back through the Graph API.
 
+For WhatsApp Flows that call your server, run `npm run flow-keys -- --upload` once: it writes the key pair to `keys/` (ignored by git), uploads the public key for your number, and tells you to set `WA_FLOW_PRIVATE_KEY`. Then point the Flow's endpoint at `https://your-host/flows`.
+
 Outside the 24-hour customer service window a free-form text is refused by Meta. That is what the template rule is for: a template has to be approved in WhatsApp Manager first, and `order_update` here is an example of one, not a template that exists on your account.
 
 ## What this is not
@@ -157,7 +170,7 @@ Outside the 24-hour customer service window a free-form text is refused by Meta.
 - **Not a media store.** Media is downloaded on request and handed to your code; nothing is stored or transcribed for you.
 - **Not persistent.** The event log and the dedupe memory live in RAM and are gone on restart.
 - **Not a compliance tool.** Opt-in records, the 24-hour window and Meta's commerce rules are your responsibility; the app explains where they apply but cannot enforce them for you.
-- **Not all of the Graph API.** It covers text, templates with text parameters, media, reply buttons, lists, CTA URL buttons, locations, reactions, read receipts and the typing indicator. Flows, product catalogues, contacts cards, template media headers and the business management endpoints are not implemented.
+- **Not all of the Graph API.** It covers text, templates with media headers and button values, media, reply buttons, lists, CTA URL buttons, WhatsApp Flows, product and catalog messages, orders, contact cards, locations, reactions, read receipts and the typing indicator. Calling, payments, groups and the business management endpoints (creating templates, registering numbers) are not implemented.
 
 ## Roadmap
 
@@ -166,17 +179,17 @@ A ticked item is in this release, with its tests; an unticked one is not claimed
 - [x] Media: download an inbound image or voice note, upload and send one back (1.2)
 - [x] Interactive replies: buttons and lists, inbound and outbound (1.2)
 - [x] Rules that answer a tapped menu by id instead of only matching text (1.2)
-- [ ] A second template shape with a header parameter and a URL button
+- [x] A second template shape with a header parameter and a URL button (1.3)
 - [ ] Optional SQLite store for the event log and the dedupe memory
 - [ ] A `docker compose up` path that terminates TLS in front of the app
-- [ ] WhatsApp Flows and product messages
+- [x] WhatsApp Flows and product messages (1.3)
 
 A longer guide, with a worked example, the FAQ and troubleshooting, is in [docs/GUIDE.md](docs/GUIDE.md).
 
 ## Contributing
 
 ```bash
-npm test          # 88 tests, under a second
+npm test          # 105 tests, about a second
 npm run mock      # the app and the inspector on http://127.0.0.1:3000
 npm run bench     # re-measure the numbers in this README
 ```
