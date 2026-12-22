@@ -1,6 +1,6 @@
 {
   "name": "whatsapp-cloud-api-starter",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A WhatsApp Cloud API starter: webhook with the verify-token handshake and signature checks, a send call, a template example, a rules file, and a local mock so it runs without a Meta app.",
   "type": "module",
   "engines": { "node": ">=20" },

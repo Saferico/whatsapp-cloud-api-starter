@@ -4,10 +4,10 @@
 
 **一分钟就能看到它跑起来的 WhatsApp Cloud API 机器人：webhook、签名校验、发送调用、一个模板，以及写在 JSON 文件里的规则。**
 
-[![version](https://img.shields.io/badge/version-1.0.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.0.0)
+[![version](https://img.shields.io/badge/version-1.1.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.1.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-50%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-66%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
 ![rules](https://img.shields.io/badge/rules-7-2ea44f)
 
@@ -38,7 +38,7 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 | --- | --- |
 | <img src="docs/screenshot-inspector.png" width="460" alt="检查面板，左侧会话、右侧事件日志"> | **检查面板。** 运行 `npm run mock`，然后以客户身份输入。每条消息都以签名 webhook 到达，命中的规则写在那一行上，聊天里显示的回复就是 Graph 调用实际收到的请求体。最后一行是一个真实的未签名 webhook，被签名校验拒绝。 |
 | <img src="docs/screenshot-template.png" width="300" alt="模板发送时的事件日志与 JSON 请求体"> | **一个模板，从头到尾。** "order status" 命中模板规则，应用发出的请求体是 `order_update`、语言 `en_US`，三个正文参数由消息和规则填入。 |
-| <img src="docs/screenshot-tests.png" width="460" alt="测试运行结尾：50 个通过"> | **测试。** `npm test`：50 个测试，覆盖握手、签名、解析器、规则、Graph 客户端、本地模拟，以及从 webhook 到回复的完整路径。这是真实运行的结尾。 |
+| <img src="docs/screenshot-tests.png" width="460" alt="测试运行结尾：66 个通过"> | **测试。** `npm test`：66 个测试，覆盖握手、签名、解析器、规则、Graph 客户端、本地模拟，以及从 webhook 到回复的完整路径。这是真实运行的结尾。 |
 | <img src="docs/screenshot-send.png" width="420" alt="终端里 npm run send 与精确的 Graph 请求体"> | **发送调用。** 模拟模式下 `npm run send` 打印应用将要发给 Meta 的精确请求，然后打印 API 返回的 id。没有发往任何地方。 |
 
 ## 里面有什么
@@ -62,16 +62,16 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 
 | 项目 | 数字 | 测量方法 |
 | --- | --- | --- |
-| 测试套件 | **50 个测试，0.57 秒** | `npm test`，Node 测试运行器自己的计时 |
-| 冷启动到第一个 `200` | **96.5 毫秒**（5 次中位数） | 新进程中运行 `node src/server.js --mock`，每 2 毫秒请求 `/health`；五次为 114.3、100.2、94.9、93.7、96.5 |
-| 从收到 webhook 到发出回复 | **2.4 毫秒**（20 次中位数） | 在 localhost 上发一个签名的 `POST /webhook`，计时到响应返回，回复经本地模拟 Graph 发出 |
-| 规则匹配 | **每条约 4.8 微秒** | 对 7 条规则运行 `matchRule`，1000 条消息，一遍 |
+| 测试套件 | **66 个测试，0.68 秒** | `npm test`，Node 测试运行器自己的计时 |
+| 冷启动到第一个 `200` | **94.9 毫秒**（5 次中位数） | 新进程中运行 `node src/server.js --mock`，每 2 毫秒请求 `/health`；五次为 103.2、90.4、90.7、99.1、94.9 |
+| 从收到 webhook 到发出回复 | **2.7 毫秒**（20 次中位数） | 在 localhost 上发一个签名的 `POST /webhook`，计时到响应返回，回复经本地模拟 Graph 发出 |
+| 规则匹配 | **每条约 3.8 微秒** | 对 7 条规则运行 `matchRule`，1000 条消息，一遍 |
 | 规则数 | **7** | 由 `config/rules.json` 数出 |
 | 语言 | **7 份 README**，规则可匹配阿拉伯文与英文文本 | 本仓库中的文件 |
-| 代码量 | **1362 行** `src/`（JS 与检查页面），665 行测试 | `cat src/*.js src/*.html \| wc -l` 与 `cat test/*.js \| wc -l` |
+| 代码量 | **1530 行** `src/`（JS 与检查页面），919 行测试 | `cat src/*.js src/*.html \| wc -l` 与 `cat test/*.js \| wc -l` |
 | 运行时依赖 | **0** | `package.json` 无 `dependencies` 也无 `devDependencies`；没有安装步骤 |
 
-机器：单核 Intel Xeon Platinum 8375C，1 GB 内存，Linux 7.3.4，Node 22.24.0。延迟是对本地模拟测的 localhost 数字：走公网时，到 Meta 的往返会把它压过两三个数量级。
+机器：4 核 Intel Xeon 2.30 GHz，16 GB 内存，Linux 6.18，Node 22.24.0。延迟是对本地模拟测的 localhost 数字：走公网时，到 Meta 的往返会把它压过两三个数量级。
 
 ## 它怎么工作
 
@@ -105,6 +105,7 @@ flowchart TD
   src_app_js --> src_webhook_js
   src_app_js --> src_whatsapp_js
   src_config_js --> src_env_js
+  src_config_js --> src_whatsapp_js
   src_server_js --> src_app_js
   src_server_js --> src_config_js
   src_server_js --> src_env_js
@@ -163,7 +164,7 @@ flowchart TD
 ## 参与
 
 ```bash
-npm test          # 50 个测试，约半秒
+npm test          # 66 个测试，约半秒
 npm run mock      # 应用与检查面板在 http://127.0.0.1:3000
 npm run bench     # 重新测本文件里的数字
 ```

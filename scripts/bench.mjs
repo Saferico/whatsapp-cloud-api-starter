@@ -75,6 +75,7 @@ async function replyLatencies(runs = 20) {
       body: raw,
     });
     await response.json();
+    await app.idle(); // the webhook acks Meta first; the clock stops when the reply has gone out
     times.push(performance.now() - started);
   }
   return times;

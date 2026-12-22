@@ -4,10 +4,10 @@
 
 **1분 안에 동작하는 모습을 볼 수 있는 WhatsApp Cloud API 봇: webhook, 서명 검증, 전송 호출, 템플릿 하나, 그리고 JSON 파일에 적은 규칙.**
 
-[![version](https://img.shields.io/badge/version-1.0.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.0.0)
+[![version](https://img.shields.io/badge/version-1.1.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.1.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-50%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-66%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
 ![rules](https://img.shields.io/badge/rules-7-2ea44f)
 
@@ -38,7 +38,7 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 | --- | --- |
 | <img src="docs/screenshot-inspector.png" width="460" alt="대화와 이벤트 로그가 나란히 있는 인스펙터"> | **인스펙터.** `npm run mock`을 실행하고 고객처럼 입력합니다. 각 메시지는 서명된 webhook으로 도착하고, 일치한 규칙이 그 줄에 표시되며, 채팅에 보이는 답장은 Graph 호출이 실제로 받은 본문입니다. 마지막 줄은 서명이 없는 실제 webhook이고 서명 검증에서 거절된 것입니다. |
 | <img src="docs/screenshot-template.png" width="300" alt="템플릿 전송 지점의 이벤트 로그와 JSON 페이로드"> | **템플릿을 처음부터 끝까지.** "order status"가 템플릿 규칙과 일치하고, 앱이 보낸 페이로드는 `en_US`의 `order_update`이며 본문 매개변수 세 개가 메시지와 규칙에서 채워집니다. |
-| <img src="docs/screenshot-tests.png" width="460" alt="테스트 실행 끝: 50개 통과"> | **테스트.** `npm test`: 핸드셰이크, 서명, 파서, 규칙, Graph 클라이언트, 모형, 그리고 webhook에서 답장까지의 전체 경로를 다루는 50개. 실제 실행의 마지막 화면입니다. |
+| <img src="docs/screenshot-tests.png" width="460" alt="테스트 실행 끝: 66개 통과"> | **테스트.** `npm test`: 핸드셰이크, 서명, 파서, 규칙, Graph 클라이언트, 모형, 그리고 webhook에서 답장까지의 전체 경로를 다루는 66개. 실제 실행의 마지막 화면입니다. |
 | <img src="docs/screenshot-send.png" width="420" alt="npm run send와 정확한 Graph 페이로드를 보여 주는 터미널"> | **전송 호출.** 모형 모드의 `npm run send`는 앱이 Meta로 보낼 정확한 요청과 API가 돌려준 id를 출력합니다. 어디로도 전송되지 않습니다. |
 
 ## 무엇이 들어 있나
@@ -62,16 +62,16 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 
 | 항목 | 숫자 | 측정 방법 |
 | --- | --- | --- |
-| 테스트 스위트 | **50개, 0.57초** | `npm test`, Node 테스트 러너 자체의 시간 |
-| 콜드 스타트부터 첫 `200`까지 | **96.5 ms** (5회 중앙값) | 새 프로세스에서 `node src/server.js --mock`을 띄우고 `/health`를 2 ms마다 조회. 5회는 114.3, 100.2, 94.9, 93.7, 96.5 ms |
-| webhook 수신부터 답장 전송까지 | **2.4 ms** (20회 중앙값) | localhost에서 서명된 `POST /webhook`을 보내고 응답이 돌아올 때까지 측정. 답장은 모형 Graph를 거칩니다 |
-| 규칙 일치 | **메시지당 4.8 µs** | 포함된 규칙 7개에 `matchRule`을 1000개 메시지로 한 번 실행 |
+| 테스트 스위트 | **66개, 0.68초** | `npm test`, Node 테스트 러너 자체의 시간 |
+| 콜드 스타트부터 첫 `200`까지 | **94.9 ms** (5회 중앙값) | 새 프로세스에서 `node src/server.js --mock`을 띄우고 `/health`를 2 ms마다 조회. 5회는 103.2, 90.4, 90.7, 99.1, 94.9 ms |
+| webhook 수신부터 답장 전송까지 | **2.7 ms** (20회 중앙값) | localhost에서 서명된 `POST /webhook`을 보내고 응답이 돌아올 때까지 측정. 답장은 모형 Graph를 거칩니다 |
+| 규칙 일치 | **메시지당 3.8 µs** | 포함된 규칙 7개에 `matchRule`을 1000개 메시지로 한 번 실행 |
 | 규칙 수 | **7** | `config/rules.json`에서 센 값 |
 | 언어 | **README 7개**, 규칙은 아랍어와 영어 텍스트에 일치 | 이 저장소의 파일 |
-| 코드 | `src/` **1362줄**(JS와 인스펙터 페이지), 테스트 665줄 | `cat src/*.js src/*.html \| wc -l`, `cat test/*.js \| wc -l` |
+| 코드 | `src/` **1530줄**(JS와 인스펙터 페이지), 테스트 919줄 | `cat src/*.js src/*.html \| wc -l`, `cat test/*.js \| wc -l` |
 | 실행 시 의존성 | **0** | `package.json`에 `dependencies`도 `devDependencies`도 없고 설치 단계도 없음 |
 
-장비: Intel Xeon Platinum 8375C 1 vCPU, 1 GB RAM, Linux 7.3.4, Node 22.24.0. 지연 수치는 모형을 상대로 한 localhost 수치입니다. 인터넷에서는 Meta까지의 왕복이 두세 자릿수 더 큽니다.
+장비: Intel Xeon 2.30 GHz 4 vCPU, 16 GB RAM, Linux 6.18, Node 22.24.0. 지연 수치는 모형을 상대로 한 localhost 수치입니다. 인터넷에서는 Meta까지의 왕복이 두세 자릿수 더 큽니다.
 
 ## 어떻게 동작하나
 
@@ -105,6 +105,7 @@ flowchart TD
   src_app_js --> src_webhook_js
   src_app_js --> src_whatsapp_js
   src_config_js --> src_env_js
+  src_config_js --> src_whatsapp_js
   src_server_js --> src_app_js
   src_server_js --> src_config_js
   src_server_js --> src_env_js
@@ -163,7 +164,7 @@ flowchart TD
 ## 기여
 
 ```bash
-npm test          # 50개, 약 0.5초
+npm test          # 66개, 약 0.5초
 npm run mock      # 앱과 인스펙터가 http://127.0.0.1:3000
 npm run bench     # 이 README의 숫자를 다시 측정
 ```

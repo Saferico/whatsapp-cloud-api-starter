@@ -4,10 +4,10 @@
 
 **Un bot de WhatsApp Cloud API que ves funcionando en un minuto: webhook, comprobación de firma, llamada de envío, una plantilla y reglas en un archivo JSON.**
 
-[![version](https://img.shields.io/badge/version-1.0.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.0.0)
+[![version](https://img.shields.io/badge/version-1.1.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.1.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-50%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-66%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
 ![rules](https://img.shields.io/badge/rules-7-2ea44f)
 
@@ -38,7 +38,7 @@ Abre <http://127.0.0.1:3000> y escribe un mensaje. Node 20 o superior, sin paso 
 | --- | --- |
 | <img src="docs/screenshot-inspector.png" width="460" alt="El inspector con la conversación y el registro de eventos al lado"> | **El inspector.** `npm run mock` y escribe como el cliente. Cada mensaje llega como webhook firmado, la regla que coincidió aparece nombrada en la línea, y la respuesta del chat es el cuerpo que recibió realmente la llamada a Graph. La última línea es un webhook real sin firma, rechazado por la comprobación. |
 | <img src="docs/screenshot-template.png" width="300" alt="El registro en el envío de la plantilla, con su carga JSON"> | **Una plantilla, de principio a fin.** «order status» coincide con la regla de plantilla, y la carga que envió la aplicación es `order_update` en `en_US` con sus tres parámetros de cuerpo rellenados desde el mensaje y la regla. |
-| <img src="docs/screenshot-tests.png" width="460" alt="El final de la ejecución de pruebas: 50 correctas"> | **Las pruebas.** `npm test`: 50 pruebas sobre el handshake, la firma, el analizador, las reglas, el cliente de Graph, el simulador y el camino completo del webhook a la respuesta. Esto es el final de una ejecución real. |
+| <img src="docs/screenshot-tests.png" width="460" alt="El final de la ejecución de pruebas: 66 correctas"> | **Las pruebas.** `npm test`: 66 pruebas sobre el handshake, la firma, el analizador, las reglas, el cliente de Graph, el simulador y el camino completo del webhook a la respuesta. Esto es el final de una ejecución real. |
 | <img src="docs/screenshot-send.png" width="420" alt="Una terminal con npm run send y la carga exacta de Graph"> | **La llamada de envío.** `npm run send` en modo simulado imprime la petición exacta que la aplicación enviaría a Meta y después el id con el que respondió la API. No se envía nada a ningún sitio. |
 
 ## Qué incluye
@@ -62,16 +62,16 @@ Cada número de abajo se midió sobre este árbol, en la máquina indicada bajo 
 
 | Qué | Número | Cómo se midió |
 | --- | --- | --- |
-| Suite de pruebas | **50 pruebas, 0,57 s** | `npm test`, el tiempo del propio ejecutor de pruebas de Node |
-| Arranque en frío hasta el primer `200` | **96,5 ms** (mediana de 5) | `node src/server.js --mock` en un proceso nuevo, consultando `/health` cada 2 ms; las cinco ejecuciones fueron 114,3, 100,2, 94,9, 93,7 y 96,5 ms |
-| Del webhook a la respuesta enviada | **2,4 ms** (mediana de 20) | un `POST /webhook` firmado sobre localhost, medido hasta que vuelve la respuesta, con la respuesta pasando por el simulador de Graph |
-| Coincidencia de reglas | **4,8 µs por mensaje** | `matchRule` sobre las 7 reglas incluidas, 1.000 mensajes, una pasada |
+| Suite de pruebas | **66 pruebas, 0,68 s** | `npm test`, el tiempo del propio ejecutor de pruebas de Node |
+| Arranque en frío hasta el primer `200` | **94,9 ms** (mediana de 5) | `node src/server.js --mock` en un proceso nuevo, consultando `/health` cada 2 ms; las cinco ejecuciones fueron 103,2, 90,4, 90,7, 99,1 y 94,9 ms |
+| Del webhook a la respuesta enviada | **2,7 ms** (mediana de 20) | un `POST /webhook` firmado sobre localhost, medido hasta que vuelve la respuesta, con la respuesta pasando por el simulador de Graph |
+| Coincidencia de reglas | **3,8 µs por mensaje** | `matchRule` sobre las 7 reglas incluidas, 1.000 mensajes, una pasada |
 | Reglas | **7** | contadas en `config/rules.json` |
 | Idiomas | **7** archivos README, y reglas que coinciden con texto árabe e inglés | los archivos de este repositorio |
-| Código | **1.362 líneas** en `src/` (JS y la página del inspector), 665 de pruebas | `cat src/*.js src/*.html \| wc -l` y `cat test/*.js \| wc -l` |
+| Código | **1.530 líneas** en `src/` (JS y la página del inspector), 919 de pruebas | `cat src/*.js src/*.html \| wc -l` y `cat test/*.js \| wc -l` |
 | Dependencias en ejecución | **0** | `package.json` no tiene `dependencies` ni `devDependencies`; no hay paso de instalación |
 
-Máquina: una vCPU Intel Xeon Platinum 8375C, 1 GB de RAM, Linux 7.3.4, Node 22.24.0. Las cifras de latencia son de localhost contra el simulador: por internet, el viaje de ida y vuelta hasta Meta las supera en dos o tres órdenes de magnitud.
+Máquina: 4 vCPU Intel Xeon 2.30 GHz, 16 GB de RAM, Linux 6.18, Node 22.24.0. Las cifras de latencia son de localhost contra el simulador: por internet, el viaje de ida y vuelta hasta Meta las supera en dos o tres órdenes de magnitud.
 
 ## Cómo funciona
 
@@ -105,6 +105,7 @@ flowchart TD
   src_app_js --> src_webhook_js
   src_app_js --> src_whatsapp_js
   src_config_js --> src_env_js
+  src_config_js --> src_whatsapp_js
   src_server_js --> src_app_js
   src_server_js --> src_config_js
   src_server_js --> src_env_js
@@ -163,7 +164,7 @@ Una guía más larga, con un ejemplo trabajado, preguntas frecuentes y resoluci�
 ## Contribuir
 
 ```bash
-npm test          # 50 pruebas, medio segundo
+npm test          # 66 pruebas, medio segundo
 npm run mock      # la aplicación y el inspector en http://127.0.0.1:3000
 npm run bench     # volver a medir los números de este archivo
 ```

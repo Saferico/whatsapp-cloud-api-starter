@@ -67,7 +67,11 @@ function normalizeRule(rule, index, seenNames) {
       throw new RulesError(`${where} ("${name}") regex must be a string`);
     }
     try {
-      new RegExp(normalizedMatch.regex, normalizedMatch.case_sensitive ? '' : 'i');
+      // Compiled once here, not on every message.
+      Object.defineProperty(normalizedMatch, 'compiled', {
+        value: new RegExp(normalizedMatch.regex, normalizedMatch.case_sensitive ? '' : 'i'),
+        enumerable: false,
+      });
     } catch (error) {
       throw new RulesError(`${where} ("${name}") regex does not compile: ${error.message}`);
     }
@@ -149,7 +153,8 @@ export function ruleMatches(rule, message) {
   if (match.equals_any.length) checks.push(equalsAny(text, match.equals_any, match.case_sensitive));
   if (match.starts_with.length) checks.push(startsWithAny(text, match.starts_with, match.case_sensitive));
   if (match.regex !== null) {
-    checks.push(new RegExp(match.regex, match.case_sensitive ? '' : 'i').test(text));
+    const pattern = match.compiled ?? new RegExp(match.regex, match.case_sensitive ? '' : 'i');
+    checks.push(pattern.test(text));
   }
   return checks.length > 0 && checks.every(Boolean);
 }

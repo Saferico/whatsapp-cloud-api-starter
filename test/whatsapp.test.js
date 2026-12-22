@@ -23,7 +23,7 @@ test('sendText posts to the right URL with the bearer token and Meta\'s payload 
   const sent = await client.sendText('15550100001', 'hello');
 
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, 'https://graph.facebook.com/v21.0/106540352242922/messages');
+  assert.equal(calls[0].url, 'https://graph.facebook.com/v26.0/106540352242922/messages');
   assert.equal(calls[0].options.headers.Authorization, 'Bearer tok');
   assert.deepEqual(calls[0].body, {
     messaging_product: 'whatsapp',

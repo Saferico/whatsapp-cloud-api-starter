@@ -1,4 +1,5 @@
 import { loadEnvFile } from './env.js';
+import { DEFAULT_GRAPH_VERSION } from './whatsapp.js';
 
 export class ConfigError extends Error {
   constructor(message) {
@@ -47,9 +48,21 @@ export function buildConfig(env = process.env, { mode } = {}) {
       );
     }
   } else {
-    for (const [key, value] of Object.entries(MOCK_DEFAULTS)) {
-      if (!env[key]) env[key] = value;
-    }
+    // Mock mode always uses the mock values, even when .env holds real ones, so a
+    // real access token never travels and /mock/inbound never signs with a real app secret.
+    for (const [key, value] of Object.entries(MOCK_DEFAULTS)) env[key] = value;
+  }
+
+  const graphVersion = env.WA_GRAPH_VERSION || DEFAULT_GRAPH_VERSION;
+  if (!/^v\d+\.\d+$/.test(graphVersion)) {
+    throw new ConfigError(`WA_GRAPH_VERSION must look like "${DEFAULT_GRAPH_VERSION}", got "${graphVersion}"`);
+  }
+  const graphBaseUrl = (env.WA_GRAPH_BASE_URL || 'https://graph.facebook.com').replace(/\/+$/, '');
+  if (chosen === 'live' && !graphBaseUrl.startsWith('https://')) {
+    throw new ConfigError(`WA_GRAPH_BASE_URL must be https in live mode, so the access token is never sent in the clear, got "${graphBaseUrl}"`);
+  }
+  if (chosen === 'live' && !/^\d+$/.test(env.WA_PHONE_NUMBER_ID)) {
+    throw new ConfigError('WA_PHONE_NUMBER_ID must be the numeric id from WhatsApp > API setup, not the display number');
   }
 
   return {
@@ -60,13 +73,14 @@ export function buildConfig(env = process.env, { mode } = {}) {
     appSecret: env.WA_APP_SECRET,
     accessToken: env.WA_ACCESS_TOKEN,
     phoneNumberId: env.WA_PHONE_NUMBER_ID,
-    graphBaseUrl: (env.WA_GRAPH_BASE_URL || 'https://graph.facebook.com').replace(/\/+$/, ''),
-    graphVersion: env.WA_GRAPH_VERSION || 'v21.0',
+    graphBaseUrl,
+    graphVersion,
     rulesPath: env.WA_RULES || 'config/rules.json',
     adminToken: env.ADMIN_TOKEN || '',
     bodyLimitBytes: positiveInt(env.WA_BODY_LIMIT, 1024 * 1024, 'WA_BODY_LIMIT'),
     dedupeTtlSeconds: positiveInt(env.WA_DEDUPE_TTL, 600, 'WA_DEDUPE_TTL'),
     requestTimeoutMs: positiveInt(env.WA_REQUEST_TIMEOUT, 10000, 'WA_REQUEST_TIMEOUT'),
+    markRead: env.WA_MARK_READ === 'true',
   };
 }
 
@@ -78,6 +92,8 @@ export function configFromEnv({ mode } = {}) {
 /** The token is never printed in full, not in logs and not in the inspector. */
 export function maskSecret(value) {
   if (!value) return '(unset)';
-  if (value.length <= 8) return '*'.repeat(value.length);
-  return `${value.slice(0, 4)}${'*'.repeat(Math.min(12, value.length - 8))}${value.slice(-4)}`;
+  // Short secrets show nothing. Long ones show only the last 4 characters, with a
+  // fixed-width mask, so neither the start nor the length of the secret leaks.
+  if (value.length < 20) return '********';
+  return `********${value.slice(-4)}`;
 }

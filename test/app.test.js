@@ -52,7 +52,7 @@ function webhookPayload({ id = 'wamid.in.1', text = 'hi', type = 'text', from = 
 
 async function postWebhook(payload, { signed = true } = {}) {
   const raw = Buffer.from(JSON.stringify(payload));
-  return fetch(`${app.url}/webhook`, {
+  const response = await fetch(`${app.url}/webhook`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -60,6 +60,9 @@ async function postWebhook(payload, { signed = true } = {}) {
     },
     body: raw,
   });
+  // The webhook answers Meta before it replies, so wait for the reply to go out.
+  await app.idle();
+  return response;
 }
 
 const outbound = () => app.state.events.filter((event) => event.direction === 'out');
@@ -176,14 +179,15 @@ test('POST /api/send-template sends a template', async () => {
   assert.equal(requests.at(-1).body.type, 'template');
 });
 
-test('a bad recipient is a 500 from the API, with the reason, and nothing is sent', async () => {
+test('a bad recipient is a 400 from the API, with the reason, and nothing is sent', async () => {
   const before = (await (await fetch(`${app.state.mockGraphUrl}/_requests`)).json()).count;
   const response = await fetch(`${app.url}/api/send`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ to: '+15550100002', text: 'hi' }),
   });
-  assert.equal(response.status, 500);
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /digits only/);
   const after = (await (await fetch(`${app.state.mockGraphUrl}/_requests`)).json()).count;
   assert.equal(after, before);
 });
@@ -254,6 +258,7 @@ test('a rules file with no catch-all leaves unmatched messages alone', async () 
       body: raw,
     });
     assert.equal(response.status, 200);
+    await narrow.idle();
     assert.equal(narrow.state.counts.unmatched, 1);
     assert.equal(narrow.state.events.filter((event) => event.direction === 'out').length, 0);
   } finally {

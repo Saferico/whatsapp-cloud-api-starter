@@ -26,6 +26,11 @@ export function checkHandshake(query, verifyToken) {
   if (!challenge) {
     return { ok: false, status: 400, reason: 'hub.challenge is missing' };
   }
+  // Meta's challenge is a short token. Anything longer, or with markup in it, is not
+  // Meta, and echoing it back verbatim would make this endpoint a reflector.
+  if (challenge.length > 256 || /[<>"'&\s]/.test(challenge)) {
+    return { ok: false, status: 400, reason: 'hub.challenge is not a plain token' };
+  }
   return { ok: true, status: 200, body: challenge };
 }
 
@@ -41,11 +46,13 @@ export function signBody(rawBody, appSecret) {
  * received: re-serialising the JSON changes the signature.
  */
 export function verifySignature(rawBody, header, appSecret) {
+  if (Array.isArray(header)) return { ok: false, reason: 'more than one X-Hub-Signature-256 header' };
   if (!header) return { ok: false, reason: 'X-Hub-Signature-256 header is missing' };
-  if (!header.startsWith('sha256=')) return { ok: false, reason: 'signature is not sha256' };
+  const value = String(header).trim().toLowerCase();
+  if (!/^sha256=[0-9a-f]{64}$/.test(value)) return { ok: false, reason: 'signature is not a sha256 hex digest' };
   if (!appSecret) return { ok: false, reason: 'WA_APP_SECRET is not set, so no signature can be checked' };
-  const expected = signBody(rawBody, appSecret);
-  return { ok: safeEqual(header, expected), reason: safeEqual(header, expected) ? '' : 'signature does not match the body' };
+  const ok = safeEqual(value, signBody(rawBody, appSecret));
+  return { ok, reason: ok ? '' : 'signature does not match the body' };
 }
 
 function textOf(message) {

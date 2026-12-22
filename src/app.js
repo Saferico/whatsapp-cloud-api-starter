@@ -1,8 +1,9 @@
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
+import { timingSafeEqual } from 'node:crypto';
 import { checkHandshake, parseWebhook, signBody, verifySignature } from './webhook.js';
 import { buildReply, matchRule, validateRules } from './rules.js';
-import { WhatsAppClient } from './whatsapp.js';
+import { GraphError, ValidationError, WhatsAppClient } from './whatsapp.js';
 import { startMockGraph } from './mock-graph.js';
 import { inspectorPage } from './inspector.js';
 
@@ -14,6 +15,11 @@ class HttpError extends Error {
 }
 
 function readBody(req, limit) {
+  const declared = Number(req.headers['content-length']);
+  if (Number.isFinite(declared) && declared > limit) {
+    req.resume();
+    return Promise.reject(new HttpError(413, `request body is larger than ${limit} bytes`));
+  }
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
@@ -37,9 +43,22 @@ function json(res, status, body) {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(text),
     'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
   });
   res.end(text);
 }
+
+function sameToken(given, expected) {
+  const a = Buffer.from(String(given), 'utf8');
+  const b = Buffer.from(String(expected), 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function isLoopback(address = '') {
+  return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
+}
+
+const DEDUPE_MAX = 10000;
 
 /**
  * Wires the rules, the Graph client and an event log together. Everything the
@@ -81,14 +100,26 @@ export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
     return event;
   }
 
+  // The Map keeps insertion order, which is arrival order, so expired ids are always
+  // at the front: the sweep stops at the first live one instead of scanning everything.
   function isDuplicate(messageId) {
     const now = Date.now();
     for (const [id, at] of state.seen) {
-      if (now - at > config.dedupeTtlSeconds * 1000) state.seen.delete(id);
+      if (now - at <= config.dedupeTtlSeconds * 1000 && state.seen.size <= DEDUPE_MAX) break;
+      state.seen.delete(id);
     }
     if (state.seen.has(messageId)) return true;
     state.seen.set(messageId, now);
     return false;
+  }
+
+  // Replies go out one batch at a time, in arrival order, after Meta has had its 200.
+  let queue = Promise.resolve();
+  function enqueue(work) {
+    queue = queue.then(work).catch((error) => {
+      log({ direction: 'system', kind: 'error', text: `${error.name}: ${error.message}` });
+    });
+    return queue;
   }
 
   async function handleMessage(message) {
@@ -115,6 +146,14 @@ export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
       state.counts.unmatched += 1;
       log({ direction: 'system', kind: 'unmatched', text: `no rule matched "${message.text}"` });
       return;
+    }
+
+    if (config.markRead) {
+      try {
+        await client.markRead(message.id, { typing: true });
+      } catch (error) {
+        log({ direction: 'system', kind: 'error', text: `mark as read failed: ${error.message}` });
+      }
     }
 
     const reply = buildReply(rule, message);
@@ -174,7 +213,20 @@ export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
       return json(res, 400, { ok: false, error: 'body is not valid JSON' });
     }
 
-    const { messages, statuses } = parseWebhook(payload);
+    if (payload?.object !== undefined && payload.object !== 'whatsapp_business_account') {
+      log({ direction: 'system', kind: 'ignored', text: `ignored a webhook for object "${payload.object}"` });
+      return json(res, 200, { ok: true, messages: 0, statuses: 0 });
+    }
+
+    const parsed = parseWebhook(payload);
+    // A WhatsApp Business Account can hold several numbers, and Meta sends all of them
+    // to the same webhook. Only answer messages that were sent to this app's number.
+    const foreign = (item) => item.phoneNumberId && String(item.phoneNumberId) !== String(config.phoneNumberId);
+    const messages = parsed.messages.filter((message) => !foreign(message));
+    const statuses = parsed.statuses;
+    for (const message of parsed.messages.filter(foreign)) {
+      log({ direction: 'system', kind: 'ignored', messageId: message.id, text: `ignored a message to phone number id ${message.phoneNumberId}` });
+    }
     for (const status of statuses) {
       log({
         direction: 'system',
@@ -184,19 +236,30 @@ export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
         detail: status.error ? { error: status.error } : null,
       });
     }
-    for (const message of messages) {
-      await handleMessage(message);
-    }
 
+    // Answer Meta first: it retries a webhook that is slow to return 200, and a reply
+    // that waits on the Graph API should not hold the delivery open.
     json(res, 200, { ok: true, messages: messages.length, statuses: statuses.length });
+    if (messages.length) {
+      enqueue(async () => {
+        for (const message of messages) await handleMessage(message);
+      });
+    }
+    return undefined;
   }
 
   async function handleApiSend(req, res, kind) {
     if (config.adminToken) {
       const header = req.headers.authorization ?? '';
-      if (header !== `Bearer ${config.adminToken}`) {
+      if (!sameToken(header, `Bearer ${config.adminToken}`)) {
         return json(res, 401, { ok: false, error: 'admin token missing or wrong' });
       }
+    } else if (config.mode === 'live') {
+      // Without a token this endpoint would let anyone who reaches the port send from
+      // your business number, so live mode keeps it shut until ADMIN_TOKEN is set.
+      return json(res, 403, { ok: false, error: 'set ADMIN_TOKEN to use the send API in live mode' });
+    } else if (!isLoopback(req.socket.remoteAddress)) {
+      return json(res, 403, { ok: false, error: 'set ADMIN_TOKEN to use the send API from another machine' });
     }
     const body = await readBody(req, config.bodyLimitBytes);
     let input;
@@ -205,13 +268,16 @@ export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
     } catch {
       return json(res, 400, { ok: false, error: 'body is not valid JSON' });
     }
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      return json(res, 400, { ok: false, error: 'body must be a JSON object' });
+    }
 
     try {
       const sent = kind === 'text'
         ? await client.sendText(input.to, input.text, { previewUrl: Boolean(input.previewUrl) })
         : await client.sendTemplate(input.to, {
             name: input.name,
-            language: input.language,
+            language: input.language ?? 'en_US',
             bodyParams: input.bodyParams ?? [],
             headerParams: input.headerParams ?? [],
           });
@@ -219,11 +285,9 @@ export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
       return json(res, 200, { ok: true, messageId: sent.messageId });
     } catch (error) {
       log({ direction: 'system', kind: 'error', text: `${error.name}: ${error.message}`, detail: error.body ?? null });
-      return json(res, error.status && error.status >= 400 && error.status < 500 ? 502 : 500, {
-        ok: false,
-        error: error.message,
-        graph: error.body ?? null,
-      });
+      // 400: the request was wrong and nothing was sent. 502: Meta refused it or could not be reached.
+      const status = error instanceof ValidationError ? 400 : error instanceof GraphError ? 502 : 500;
+      return json(res, status, { ok: false, error: error.message, graph: error.body ?? null });
     }
   }
 
@@ -236,6 +300,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
       return json(res, 400, { ok: false, error: 'body is not valid JSON' });
     }
     const from = String(input.from ?? '15550100001');
+    if (!/^\d{6,15}$/.test(from)) return json(res, 400, { ok: false, error: 'from must be 6 to 15 digits' });
     const text = String(input.text ?? '');
     const name = String(input.name ?? 'Nour');
     const type = String(input.type ?? 'text');
@@ -275,6 +340,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
       body: raw,
     });
     const answer = await response.json().catch(() => ({}));
+    await queue; // so the inspector sees the reply as soon as this call returns
     json(res, response.status, answer);
   }
 
@@ -287,7 +353,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
         return json(res, 200, {
           ok: true,
           mode: config.mode,
-          version: config.version ?? '1.0.0',
+          version: config.version ?? 'dev',
           rules: rules.length,
           uptimeMs: Date.now() - state.startedAt,
           counts: state.counts,
@@ -301,7 +367,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
           return json(res, result.status, { ok: false, error: result.reason });
         }
         log({ direction: 'system', kind: 'handshake', text: 'handshake accepted, challenge returned' });
-        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
         return res.end(result.body);
       }
 
@@ -318,7 +384,12 @@ export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
       }
 
       if (config.mode === 'mock' && req.method === 'GET' && url.pathname === '/') {
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'X-Content-Type-Options': 'nosniff',
+          'X-Frame-Options': 'DENY',
+          'Referrer-Policy': 'no-referrer',
+        });
         return res.end(inspector.html);
       }
 
@@ -362,6 +433,10 @@ export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
     server,
     client,
     log,
+    /** Resolves once every webhook received so far has been answered. */
+    idle() {
+      return queue;
+    },
     async start() {
       await new Promise((resolve, reject) => {
         server.once('error', reject);
@@ -370,6 +445,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
       return this;
     },
     async stop() {
+      await queue;
       await new Promise((resolve) => server.close(resolve));
       if (mockGraph) await mockGraph.close();
     },

@@ -4,10 +4,10 @@
 
 **1分で動くところが見られる WhatsApp Cloud API ボット。webhook、署名検証、送信呼び出し、テンプレート1つ、そして JSON ファイルに書いたルール。**
 
-[![version](https://img.shields.io/badge/version-1.0.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.0.0)
+[![version](https://img.shields.io/badge/version-1.1.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.1.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-50%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-66%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
 ![rules](https://img.shields.io/badge/rules-7-2ea44f)
 
@@ -38,7 +38,7 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 | --- | --- |
 | <img src="docs/screenshot-inspector.png" width="460" alt="会話とイベントログが並ぶインスペクター"> | **インスペクター。** `npm run mock` を実行し、顧客として入力します。各メッセージは署名付き webhook として届き、一致したルールがその行に表示され、チャットに表示される返信は Graph 呼び出しが実際に受け取った本文です。最後の行は署名のない本物の webhook で、署名検証に拒否されています。 |
 | <img src="docs/screenshot-template.png" width="300" alt="テンプレート送信時点のイベントログと JSON ペイロード"> | **テンプレートを最初から最後まで。** 「order status」がテンプレートのルールに一致し、アプリが送ったペイロードは `en_US` の `order_update` で、3つの本文パラメータがメッセージとルールから埋められています。 |
-| <img src="docs/screenshot-tests.png" width="460" alt="テスト実行の最後：50件成功"> | **テスト。** `npm test`：ハンドシェイク、署名、パーサー、ルール、Graph クライアント、模擬、そして webhook から返信までの全体経路をカバーする50件。これは実際の実行の最後です。 |
+| <img src="docs/screenshot-tests.png" width="460" alt="テスト実行の最後：66件成功"> | **テスト。** `npm test`：ハンドシェイク、署名、パーサー、ルール、Graph クライアント、模擬、そして webhook から返信までの全体経路をカバーする66件。これは実際の実行の最後です。 |
 | <img src="docs/screenshot-send.png" width="420" alt="npm run send と正確な Graph ペイロードを示すターミナル"> | **送信呼び出し。** 模擬モードの `npm run send` は、アプリが Meta に送る正確なリクエストと、API が返した id を表示します。どこにも送信されません。 |
 
 ## 中身
@@ -62,16 +62,16 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 
 | 項目 | 数値 | 測り方 |
 | --- | --- | --- |
-| テストスイート | **50件、0.57秒** | `npm test`、Node テストランナー自身の計測 |
-| コールドスタートから最初の `200` まで | **96.5 ms**（5回の中央値） | 新しいプロセスで `node src/server.js --mock` を起動し、`/health` を2 msごとに問い合わせ。5回は 114.3、100.2、94.9、93.7、96.5 ms |
-| webhook 受信から返信送信まで | **2.4 ms**（20回の中央値） | localhost 上の署名付き `POST /webhook` を、応答が返るまで計測。返信は模擬 Graph を通ります |
-| ルール照合 | **1メッセージあたり 4.8 µs** | 同梱の7ルールに対して `matchRule` を1000メッセージで1回実行 |
+| テストスイート | **66件、0.68秒** | `npm test`、Node テストランナー自身の計測 |
+| コールドスタートから最初の `200` まで | **94.9 ms**（5回の中央値） | 新しいプロセスで `node src/server.js --mock` を起動し、`/health` を2 msごとに問い合わせ。5回は 103.2、90.4、90.7、99.1、94.9 ms |
+| webhook 受信から返信送信まで | **2.7 ms**（20回の中央値） | localhost 上の署名付き `POST /webhook` を、応答が返るまで計測。返信は模擬 Graph を通ります |
+| ルール照合 | **1メッセージあたり 3.8 µs** | 同梱の7ルールに対して `matchRule` を1000メッセージで1回実行 |
 | ルール数 | **7** | `config/rules.json` から数えた値 |
 | 言語 | **README 7本**、ルールはアラビア語と英語のテキストに一致 | このリポジトリ内のファイル |
-| コード量 | `src/` が **1362行**（JS とインスペクターページ）、テストが665行 | `cat src/*.js src/*.html \| wc -l` と `cat test/*.js \| wc -l` |
+| コード量 | `src/` が **1530行**（JS とインスペクターページ）、テストが919行 | `cat src/*.js src/*.html \| wc -l` と `cat test/*.js \| wc -l` |
 | 実行時依存 | **0** | `package.json` に `dependencies` も `devDependencies` もなく、インストール手順もない |
 
-マシン：Intel Xeon Platinum 8375C の1 vCPU、1 GB RAM、Linux 7.3.4、Node 22.24.0。レイテンシは模擬に対する localhost の数字です。インターネット越しでは Meta までの往復が2〜3桁上回ります。
+マシン：Intel Xeon 2.30 GHz の4 vCPU、16 GB RAM、Linux 6.18、Node 22.24.0。レイテンシは模擬に対する localhost の数字です。インターネット越しでは Meta までの往復が2〜3桁上回ります。
 
 ## 仕組み
 
@@ -105,6 +105,7 @@ flowchart TD
   src_app_js --> src_webhook_js
   src_app_js --> src_whatsapp_js
   src_config_js --> src_env_js
+  src_config_js --> src_whatsapp_js
   src_server_js --> src_app_js
   src_server_js --> src_config_js
   src_server_js --> src_env_js
@@ -163,7 +164,7 @@ flowchart TD
 ## コントリビュート
 
 ```bash
-npm test          # 50件、0.5秒ほど
+npm test          # 66件、0.5秒ほど
 npm run mock      # アプリとインスペクターが http://127.0.0.1:3000
 npm run bench     # この README の数値を測り直す
 ```

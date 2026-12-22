@@ -104,7 +104,8 @@ and wait for approval before pointing a rule at it.
 
 1. Copy `.env.example` to `.env`, set `WA_MODE=live`, and fill in `WA_VERIFY_TOKEN` (any long random string you choose),
    `WA_APP_SECRET`, `WA_ACCESS_TOKEN` and `WA_PHONE_NUMBER_ID`. In live mode the app refuses to start until all four
-   are present, and lists the ones that are missing.
+   are present, and lists the ones that are missing. Set `ADMIN_TOKEN` too if you want to call `/api/send` or
+   `/api/send-template`: in live mode both refuse every call until it is set.
 2. Run it somewhere Meta can reach over HTTPS. `npm start` listens on `127.0.0.1:3000` by default; put a TLS
    terminator in front of it, or set `HOST` and `PORT` to what your platform gives you.
 3. In the Meta app's WhatsApp configuration, set the callback URL to `https://your-host/webhook` and the verify token to
@@ -113,9 +114,9 @@ and wait for approval before pointing a rule at it.
 4. Message the test number. The reply comes back through the Graph API.
 
 Two things to keep in mind once real people use it: outside the 24-hour customer service window Meta refuses a
-free-form text, so anything you start yourself has to be an approved template; and the app answers inline, so a slow
-Graph call holds the webhook response. Meta retries when a webhook is not answered in time, and the dedupe memory stops
-the retry from being answered twice, but a queue in front of the handler is the right next step for real volume.
+free-form text, so anything you start yourself has to be an approved template; and the replies are queued in memory
+after Meta gets its `200`, so a crash between the two loses that reply. The dedupe memory stops a Meta retry from being
+answered twice, and a durable queue in front of the handler is the right next step for real volume.
 
 ## FAQ
 
@@ -138,8 +139,9 @@ Outside the 24-hour window that starts with the customer's last message, only ap
 it, free-form text is fine.
 
 **Can I use it with more than one phone number?**
-Not as written. One process is wired to one `WA_PHONE_NUMBER_ID`; the phone number id is also in the webhook payload if
-you want to route several numbers through one process yourself.
+Not as written. One process is wired to one `WA_PHONE_NUMBER_ID`, and a message sent to any other number on the same
+business account is logged as ignored rather than answered from the wrong number. The phone number id is in the webhook
+payload if you want to route several numbers through one process yourself.
 
 **Where do the rules live?**
 `config/rules.json`, or wherever `WA_RULES` points. The file is validated at start-up, so a mistake is a clear error
