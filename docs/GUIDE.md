@@ -77,11 +77,12 @@ What a rule can match on:
 | `equals_any` | The whole message text is one of these strings, trimmed |
 | `starts_with` | The message text starts with one of these strings |
 | `regex` | A JavaScript regular expression, case-insensitive unless `case_sensitive` is true |
+| `id_any` | The id of a tapped reply button, a list row or a template quick-reply payload. Checked first, so it works whatever language the button says |
 | `always` | Matches anything the `type` filter allows, for a catch-all |
 | `case_sensitive` | Opt out of case-insensitive matching |
 
-Conditions in one rule are ANDed. A rule needs at least one of `contains_any`, `equals_any`, `starts_with`, `regex`
-or `always`; a file that breaks that, or a duplicate name, or a regex that does not compile, is refused at start-up with
+Text conditions in one rule are ANDed; a matching `id_any` wins on its own. A rule needs at least one of
+`contains_any`, `equals_any`, `starts_with`, `regex`, `id_any` or `always`; a file that breaks that, or a duplicate name, or a regex that does not compile, is refused at start-up with
 the rule name and the reason.
 
 A `template` reply names an approved template:
@@ -99,6 +100,83 @@ A `template` reply names an approved template:
 
 `order_update` is an example of the shape, not a template that exists on your account. Create it in WhatsApp Manager
 and wait for approval before pointing a rule at it.
+
+## Buttons, lists, links, pins and media
+
+A rule can answer with any message kind. Each one is built when the app starts, through the same code that sends it,
+so a reply Meta would refuse is refused at start-up with the rule name and the limit it breaks.
+
+| `kind` | Fields | Meta's limits, checked before sending |
+| --- | --- | --- |
+| `text` | `text` | 4,096 characters |
+| `buttons` | `text`, `buttons: [{ id, title }]`, optional `header` (text, or `{ type: "image", link }`) and `footer` | 1 to 3 buttons, titles up to 20 characters, ids up to 256 and unique, body up to 1,024, header and footer up to 60 |
+| `list` | `text`, `button`, `sections: [{ title, rows: [{ id, title, description }] }]`, optional `header`, `footer` | up to 10 sections and 10 rows in all, row and section titles up to 24, descriptions up to 72, a section title is required when there is more than one section |
+| `cta_url` | `text`, `label`, `url` | an https URL, a label up to 20 characters |
+| `image`, `video`, `document` | `link` (https) or `id` (uploaded), optional `caption`; `document` also takes `filename` | exactly one of `link` or `id`, caption up to 1,024 |
+| `audio`, `sticker` | `link` or `id` | no caption |
+| `location` | `latitude`, `longitude`, optional `name`, `address` | latitude -90 to 90, longitude -180 to 180 |
+| `reaction` | `emoji` | reacts to the message that matched the rule |
+| `template` | `template: { name, language, body_params }` | lowercase names, a language code like `en_US` |
+
+Add `"quote": true` to any reply to show it as an answer to the customer's message. Placeholders work in every text
+field: `{{first_name}}`, `{{name}}`, `{{from}}`, `{{text}}`, `{{type}}`, `{{rule}}`, `{{reply_id}}` and `{{time}}`.
+
+A menu is two kinds of rule: one that sends the buttons, and one per button that answers its `id`:
+
+```json
+{ "name": "menu", "match": { "equals_any": ["menu", "القائمة"] },
+  "reply": { "kind": "buttons", "text": "What can I help with?",
+             "buttons": [{ "id": "delivery", "title": "Delivery" }, { "id": "hours", "title": "Opening hours" }] } },
+{ "name": "delivery", "match": { "type": ["text", "interactive"], "contains_any": ["delivery"], "id_any": ["delivery"] },
+  "reply": { "kind": "text", "text": "Next day in Cairo and Alexandria." } }
+```
+
+In the inspector, the buttons and list rows in a reply are clickable, and each click goes back in as the customer's tap.
+
+## Media
+
+Sending: put an https `link` in the reply, or upload the bytes first and use the id, which Meta keeps for 30 days.
+
+```js
+const { id } = await app.client.uploadMedia(pdfBuffer, { mimeType: 'application/pdf', filename: 'invoice.pdf' });
+await app.client.sendDocument('15551234567', { id, filename: 'invoice.pdf', caption: 'Your invoice' });
+```
+
+`uploadMedia` refuses a type Meta does not take (a GIF, for example) and anything over Meta's size for its kind:
+5 MB for images, 16 MB for audio and video, 100 MB for documents, 500 KB for stickers.
+
+Receiving: an inbound image, voice note, video, document or sticker arrives with `message.media` set to its id, MIME
+type, sha256 and caption. `downloadMedia(id)` asks Meta for the short-lived URL and fetches it. Three checks run on the
+way: the bearer token is only sent to Meta's own hosts (or to the mock), the size is capped (100 MB by default), and
+the bytes are hashed and compared with the sha256 Meta reported. Media ids from webhooks expire after 7 days.
+
+## Your own code
+
+When a rule is not enough (look something up, call your own API, check a file), point `WA_HANDLER` at a module that
+exports `onMessage`. It runs before the rules for every new message:
+
+```js
+export async function onMessage(message, { download, reply, client, log }) {
+  if (message.media) {
+    const file = await download();                        // { buffer, mimeType, sha256, size }
+    return { kind: 'text', text: `Got ${file.size} bytes`, replyTo: message.id };
+  }
+  return undefined;                                       // let config/rules.json answer
+}
+```
+
+Return a reply object or an array of them to send, `null` to send nothing, or `undefined` to let the rules answer. If
+the handler throws, the error is logged and the rules answer, so a bug in your code never leaves a customer without a
+reply. `examples/handler.mjs` downloads a customer's photo, reacts to it and quotes it; try it with
+`WA_HANDLER=examples/handler.mjs npm run mock` and the photo chip in the inspector.
+
+## Sending from your own systems
+
+`POST /api/messages` takes `{ "to": "15551234567", "message": { "kind": ..., ... } }` with any kind from the table
+above. A bad message is a `400` with the reason. When the app has seen that customer and knows their 24-hour window
+closed, a free-form message is a `409` that tells you to send a template instead; the app only knows the windows of
+people who wrote to it since it started, so for anyone else Meta decides. When Meta throttles a send, the client waits
+for `Retry-After` and tries again, up to `WA_MAX_RETRIES` times (2 by default).
 
 ## Going live
 

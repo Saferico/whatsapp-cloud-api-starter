@@ -40,3 +40,15 @@ jobs:
         run: |
           npm run architecture
           git diff --exit-code docs/ARCHITECTURE.md README.md README.ar.md README.zh-CN.md README.es.md README.ja.md README.ko.md README.pt-BR.md
+      - name: The Docker image builds and answers /health
+        if: matrix.node == '22'
+        run: |
+          set -euo pipefail
+          docker build -t wa-starter .
+          docker run -d --name wa -p 3001:3000 -e WA_MODE=mock wa-starter node src/server.js --mock
+          for _ in $(seq 1 40); do
+            sleep 0.25
+            if curl -fsS http://127.0.0.1:3001/health > /dev/null; then break; fi
+          done
+          curl -fsS http://127.0.0.1:3001/health | grep -q '"mode":"mock"'
+          docker rm -f wa

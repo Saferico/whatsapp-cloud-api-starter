@@ -55,6 +55,8 @@ export function verifySignature(rawBody, header, appSecret) {
   return { ok, reason: ok ? '' : 'signature does not match the body' };
 }
 
+const MEDIA_TYPES = ['image', 'audio', 'video', 'document', 'sticker'];
+
 function textOf(message) {
   switch (message.type) {
     case 'text':
@@ -65,9 +67,45 @@ function textOf(message) {
       return message.interactive?.button_reply?.title ?? message.interactive?.list_reply?.title ?? '';
     case 'reaction':
       return message.reaction?.emoji ?? '';
+    case 'image':
+    case 'video':
+    case 'document':
+      return message[message.type]?.caption ?? '';
+    case 'location':
+      return [message.location?.name, message.location?.address].filter(Boolean).join(', ');
     default:
       return '';
   }
+}
+
+/** The id the customer picked: a reply button, a list row, or a template quick-reply payload. */
+function replyIdOf(message) {
+  if (message.type === 'interactive') {
+    return message.interactive?.button_reply?.id ?? message.interactive?.list_reply?.id ?? '';
+  }
+  if (message.type === 'button') return message.button?.payload ?? '';
+  return '';
+}
+
+function mediaOf(message) {
+  if (!MEDIA_TYPES.includes(message.type)) return null;
+  const media = message[message.type] ?? {};
+  if (!media.id) return null;
+  return {
+    kind: message.type,
+    id: String(media.id),
+    mimeType: media.mime_type ?? '',
+    sha256: media.sha256 ?? '',
+    caption: media.caption ?? '',
+    filename: media.filename ?? '',
+    voice: media.voice === true,
+  };
+}
+
+function locationOf(message) {
+  if (message.type !== 'location' || !message.location) return null;
+  const { latitude, longitude, name = '', address = '' } = message.location;
+  return { latitude: Number(latitude), longitude: Number(longitude), name, address };
 }
 
 /**
@@ -91,6 +129,11 @@ export function parseWebhook(payload) {
           timestamp: Number(message.timestamp ?? 0),
           type: message.type ?? 'unknown',
           text: textOf(message),
+          replyId: replyIdOf(message),
+          media: mediaOf(message),
+          location: locationOf(message),
+          replyTo: message.context?.id ?? '',
+          errors: Array.isArray(message.errors) ? message.errors : [],
           name: contacts.get(message.from) ?? '',
           phoneNumberId: value.metadata?.phone_number_id ?? '',
           raw: message,

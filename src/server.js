@@ -3,7 +3,8 @@ import { loadEnvFile } from './env.js';
 import { createApp } from './app.js';
 import { maskSecret } from './config.js';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
 
 const pkg = JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8'));
 
@@ -12,7 +13,18 @@ const mock = process.argv.includes('--mock');
 const config = buildConfig(process.env, { mode: mock ? 'mock' : undefined });
 config.version = pkg.version;
 
-const app = await createApp(config);
+// WA_HANDLER points at your own module. Its onMessage (or default export) runs before the rules.
+let onMessage = null;
+if (config.handlerPath) {
+  const handlerModule = await import(pathToFileURL(resolve(config.handlerPath)).href);
+  onMessage = handlerModule.onMessage ?? handlerModule.default ?? null;
+  if (typeof onMessage !== 'function') {
+    console.error(`WA_HANDLER=${config.handlerPath} exports no onMessage function`);
+    process.exit(1);
+  }
+}
+
+const app = await createApp(config, { onMessage });
 await app.start();
 
 const line = (label, value) => console.log(`  ${label.padEnd(16)} ${value}`);
@@ -24,6 +36,7 @@ line('app secret', maskSecret(config.appSecret));
 line('access token', maskSecret(config.accessToken));
 line('phone number id', config.phoneNumberId);
 line('rules', `${app.rules.length} from ${config.rulesPath}`);
+if (onMessage) line('code handler', config.handlerPath);
 if (config.mode === 'mock') {
   line('mock Graph API', app.state.mockGraphUrl);
   line('inspector', app.url);

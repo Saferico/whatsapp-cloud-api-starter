@@ -1,4 +1,20 @@
-/** Thin client for the WhatsApp Cloud API send endpoint. No SDK, just fetch. */
+/** Thin client for the WhatsApp Cloud API. No SDK, just fetch. */
+import { createHash } from 'node:crypto';
+import {
+  MEDIA_KINDS,
+  ValidationError,
+  buildMessage,
+  buttonsMessage,
+  ctaUrlMessage,
+  listMessage,
+  locationMessage,
+  mediaMessage,
+  reactionMessage,
+  templateMessage,
+  textMessage,
+} from './messages.js';
+
+export { ValidationError } from './messages.js';
 
 export class GraphError extends Error {
   constructor(message, { status = 0, code = null, subcode = null, fbtraceId = null, body = null } = {}) {
@@ -12,49 +28,40 @@ export class GraphError extends Error {
   }
 }
 
-/** A bad argument, caught before anything is sent. The HTTP API answers it with 400. */
-export class ValidationError extends Error {
-  constructor(message) {
-    super(message);
-    this.name = 'ValidationError';
-    this.status = 400;
-  }
-}
-
 /** The Graph API version this starter is tested against. v21.0 stops working on 21 January 2027. */
 export const DEFAULT_GRAPH_VERSION = 'v26.0';
 
-const RECIPIENT = /^\d{6,15}$/;
-// Meta's limits: 4096 characters for a text body, 1024 for a template text parameter,
-// template names are lowercase letters, digits and underscores, up to 512 characters.
-const MAX_TEXT = 4096;
-const MAX_PARAM = 1024;
-const MAX_PARAMS = 50;
-const TEMPLATE_NAME = /^[a-z0-9_]{1,512}$/;
-const LANGUAGE = /^[a-z]{2,3}(_[A-Za-z]{2,4})?$/;
+// Meta's upload limits per kind, in bytes, and the types it accepts.
+export const MEDIA_RULES = {
+  image: { max: 5 * 1024 * 1024, types: ['image/jpeg', 'image/png'] },
+  audio: { max: 16 * 1024 * 1024, types: ['audio/aac', 'audio/amr', 'audio/mpeg', 'audio/mp4', 'audio/ogg'] },
+  video: { max: 16 * 1024 * 1024, types: ['video/mp4', 'video/3gpp'] },
+  document: {
+    max: 100 * 1024 * 1024,
+    types: [
+      'text/plain',
+      'application/pdf',
+      'application/vnd.ms-excel',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.ms-powerpoint',
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    ],
+  },
+  sticker: { max: 500 * 1024, types: ['image/webp'] },
+};
 
-function assertRecipient(to) {
-  if (typeof to !== 'string' || !RECIPIENT.test(to)) {
-    throw new ValidationError(
-      `recipient must be digits only, 6 to 15 of them, in international format without "+" or spaces (e.g. 15551234567), got ${JSON.stringify(to)}`
-    );
-  }
+export function mediaKindOf(mimeType) {
+  const type = String(mimeType ?? '').split(';')[0].trim().toLowerCase();
+  return MEDIA_KINDS.find((kind) => MEDIA_RULES[kind].types.includes(type)) ?? null;
 }
 
-function params(value, where) {
-  if (value === undefined || value === null) return [];
-  if (!Array.isArray(value)) throw new ValidationError(`${where} must be an array of strings`);
-  if (value.length > MAX_PARAMS) throw new ValidationError(`${where} has ${value.length} items, the most allowed is ${MAX_PARAMS}`);
-  return value.map((item, index) => {
-    if (typeof item !== 'string' && typeof item !== 'number') {
-      throw new ValidationError(`${where}[${index}] must be a string or a number`);
-    }
-    const text = String(item);
-    if (!text.trim()) throw new ValidationError(`${where}[${index}] is empty, and Meta rejects empty template parameters`);
-    if (text.length > MAX_PARAM) throw new ValidationError(`${where}[${index}] is longer than ${MAX_PARAM} characters`);
-    return text;
-  });
-}
+// Throttling errors: Meta refused the request before sending anything, so trying again is safe.
+const RETRYABLE_CODES = new Set([4, 80007, 130429]);
+const MEDIA_ID = /^[\w.-]{1,200}$/;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export class WhatsAppClient {
   constructor({
@@ -64,6 +71,9 @@ export class WhatsAppClient {
     graphVersion = DEFAULT_GRAPH_VERSION,
     fetchImpl = globalThis.fetch,
     timeoutMs = 10000,
+    maxRetries = 2,
+    retryBaseMs = 500,
+    maxDownloadBytes = 100 * 1024 * 1024,
   } = {}) {
     this.accessToken = accessToken;
     this.phoneNumberId = phoneNumberId;
@@ -71,24 +81,26 @@ export class WhatsAppClient {
     this.graphVersion = graphVersion;
     this.fetchImpl = fetchImpl;
     this.timeoutMs = timeoutMs;
+    this.maxRetries = maxRetries;
+    this.retryBaseMs = retryBaseMs;
+    this.maxDownloadBytes = maxDownloadBytes;
   }
 
   get messagesUrl() {
     return `${this.graphBaseUrl}/${this.graphVersion}/${this.phoneNumberId}/messages`;
   }
 
-  async #post(payload) {
+  #url(path) {
+    return `${this.graphBaseUrl}/${this.graphVersion}/${path}`;
+  }
+
+  async #fetch(url, options) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-    let response;
     try {
-      response = await this.fetchImpl(this.messagesUrl, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
+      return await this.fetchImpl(url, {
+        ...options,
+        headers: { Authorization: `Bearer ${this.accessToken}`, ...(options.headers ?? {}) },
         signal: controller.signal,
       });
     } catch (error) {
@@ -97,17 +109,32 @@ export class WhatsAppClient {
     } finally {
       clearTimeout(timer);
     }
+  }
 
-    const text = await response.text();
-    let body = {};
-    try {
-      body = text ? JSON.parse(text) : {};
-    } catch {
-      body = { raw: text };
-    }
+  async #graph(method, url, { json, form } = {}) {
+    for (let attempt = 0; ; attempt += 1) {
+      const response = await this.#fetch(url, {
+        method,
+        headers: json ? { 'Content-Type': 'application/json' } : {},
+        body: json ? JSON.stringify(json) : form,
+      });
+      const text = await response.text();
+      let body = {};
+      try {
+        body = text ? JSON.parse(text) : {};
+      } catch {
+        body = { raw: text };
+      }
+      if (response.ok) return { status: response.status, body };
 
-    if (!response.ok) {
       const error = body?.error ?? {};
+      const retryable = response.status === 429 || RETRYABLE_CODES.has(error.code);
+      if (retryable && attempt < this.maxRetries) {
+        const after = Number(response.headers?.get?.('retry-after'));
+        const wait = Number.isFinite(after) && after > 0 ? Math.min(after * 1000, 30000) : this.retryBaseMs * 2 ** attempt;
+        await sleep(wait);
+        continue;
+      }
       throw new GraphError(`Graph API ${response.status}: ${error.message ?? 'request failed'}`, {
         status: response.status,
         code: error.code ?? null,
@@ -116,48 +143,62 @@ export class WhatsAppClient {
         body,
       });
     }
+  }
 
-    return { messageId: body?.messages?.[0]?.id ?? '', status: response.status, body };
+  async #post(payload) {
+    const { status, body } = await this.#graph('POST', this.messagesUrl, { json: payload });
+    return { messageId: body?.messages?.[0]?.id ?? '', status, body };
+  }
+
+  /** Any reply object: { kind: 'text' | 'template' | 'image' | 'buttons' | 'list' | 'cta_url' | 'location' | ..., ...fields }. */
+  async send(to, reply) {
+    return this.#post(buildMessage(to, reply));
   }
 
   /** A free-form text message. Only allowed inside the 24-hour customer service window. */
-  async sendText(to, text, { previewUrl = false } = {}) {
-    assertRecipient(to);
-    if (typeof text !== 'string' || !text.trim()) throw new ValidationError('text must not be empty');
-    if (text.length > MAX_TEXT) throw new ValidationError(`text is ${text.length} characters, Meta allows ${MAX_TEXT}`);
-    return this.#post({
-      messaging_product: 'whatsapp',
-      recipient_type: 'individual',
-      to,
-      type: 'text',
-      text: { preview_url: previewUrl, body: text },
-    });
+  async sendText(to, text, { previewUrl = false, replyTo } = {}) {
+    return this.#post(textMessage(to, { text, previewUrl, replyTo }));
   }
 
   /** An approved template message. This is what you send outside the 24-hour window. */
-  async sendTemplate(to, { name, language = 'en_US', bodyParams = [], headerParams = [] } = {}) {
-    assertRecipient(to);
-    if (typeof name !== 'string' || !TEMPLATE_NAME.test(name)) {
-      throw new ValidationError(`template name must be lowercase letters, digits and underscores, got ${JSON.stringify(name)}`);
-    }
-    if (typeof language !== 'string' || !LANGUAGE.test(language)) {
-      throw new ValidationError(`template language must be a code like "en_US" or "ar", got ${JSON.stringify(language)}`);
-    }
-    const header = params(headerParams, 'headerParams');
-    const body = params(bodyParams, 'bodyParams');
-    const components = [];
-    if (header.length) {
-      components.push({ type: 'header', parameters: header.map((value) => ({ type: 'text', text: value })) });
-    }
-    if (body.length) {
-      components.push({ type: 'body', parameters: body.map((value) => ({ type: 'text', text: value })) });
-    }
-    return this.#post({
-      messaging_product: 'whatsapp',
-      to,
-      type: 'template',
-      template: { name, language: { code: language }, ...(components.length ? { components } : {}) },
-    });
+  async sendTemplate(to, options = {}) {
+    return this.#post(templateMessage(to, options));
+  }
+
+  /** An image, audio, video, document or sticker, by uploaded media id or by https link. */
+  async sendMedia(to, kind, options = {}) {
+    return this.#post(mediaMessage(to, kind, options));
+  }
+
+  async sendImage(to, options) {
+    return this.sendMedia(to, 'image', options);
+  }
+
+  async sendDocument(to, options) {
+    return this.sendMedia(to, 'document', options);
+  }
+
+  /** Up to three reply buttons. */
+  async sendButtons(to, options) {
+    return this.#post(buttonsMessage(to, options));
+  }
+
+  /** A menu of up to ten rows. */
+  async sendList(to, options) {
+    return this.#post(listMessage(to, options));
+  }
+
+  /** A message with one button that opens a URL. */
+  async sendCtaUrl(to, options) {
+    return this.#post(ctaUrlMessage(to, options));
+  }
+
+  async sendLocation(to, options) {
+    return this.#post(locationMessage(to, options));
+  }
+
+  async react(to, messageId, emoji) {
+    return this.#post(reactionMessage(to, { messageId, emoji }));
   }
 
   /**
@@ -172,5 +213,83 @@ export class WhatsAppClient {
       message_id: messageId,
       ...(typing ? { typing_indicator: { type: 'text' } } : {}),
     });
+  }
+
+  /** Uploads bytes to Meta and returns the media id, valid for 30 days. */
+  async uploadMedia(data, { mimeType, filename = 'file' } = {}) {
+    if (!(data instanceof Uint8Array)) throw new ValidationError('uploadMedia needs a Buffer or a Uint8Array');
+    const kind = mediaKindOf(mimeType);
+    if (!kind) throw new ValidationError(`Meta does not accept "${mimeType}" as WhatsApp media`);
+    if (data.length === 0) throw new ValidationError('the file is empty');
+    if (data.length > MEDIA_RULES[kind].max) {
+      throw new ValidationError(`a ${kind} can be ${MEDIA_RULES[kind].max} bytes, this one is ${data.length}`);
+    }
+    const form = new FormData();
+    form.append('messaging_product', 'whatsapp');
+    form.append('type', mimeType);
+    form.append('file', new Blob([data], { type: mimeType }), String(filename).replace(/[\r\n"\\]/g, '_'));
+    const { body } = await this.#graph('POST', this.#url(`${this.phoneNumberId}/media`), { form });
+    if (!body?.id) throw new GraphError('the upload answered without a media id', { body });
+    return { id: String(body.id), kind };
+  }
+
+  /** The short-lived download URL (valid 5 minutes) and the metadata of a media id. */
+  async getMedia(mediaId) {
+    if (typeof mediaId !== 'string' || !MEDIA_ID.test(mediaId)) throw new ValidationError('media id is not valid');
+    const { body } = await this.#graph('GET', this.#url(`${mediaId}?phone_number_id=${encodeURIComponent(this.phoneNumberId)}`));
+    return { id: body.id ?? mediaId, url: body.url, mimeType: body.mime_type, sha256: body.sha256, fileSize: Number(body.file_size ?? 0) };
+  }
+
+  /**
+   * Downloads an inbound photo, voice note or document. The bearer token only goes to
+   * Meta's own hosts (or the configured Graph host, for the mock), the size is capped,
+   * and the bytes are checked against the sha256 Meta reported.
+   */
+  async downloadMedia(mediaId, { maxBytes = this.maxDownloadBytes } = {}) {
+    const meta = await this.getMedia(mediaId);
+    if (!meta.url) throw new GraphError('the media lookup answered without a URL', { body: meta });
+    if (!this.#trustedMediaHost(meta.url)) {
+      throw new GraphError(`refusing to send the access token to ${safeHost(meta.url)}, which is not a Meta media host`);
+    }
+    if (meta.fileSize && meta.fileSize > maxBytes) throw new GraphError(`the file is ${meta.fileSize} bytes, over the ${maxBytes} byte limit`);
+
+    const response = await this.#fetch(meta.url, { method: 'GET', redirect: 'error' });
+    if (!response.ok) throw new GraphError(`media download answered ${response.status}`, { status: response.status });
+    const declared = Number(response.headers?.get?.('content-length'));
+    if (Number.isFinite(declared) && declared > maxBytes) throw new GraphError(`the file is ${declared} bytes, over the ${maxBytes} byte limit`);
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (buffer.length > maxBytes) throw new GraphError(`the file is over the ${maxBytes} byte limit`);
+    const sha256 = createHash('sha256').update(buffer).digest('hex');
+    if (meta.sha256 && String(meta.sha256).toLowerCase() !== sha256) {
+      throw new GraphError('the downloaded bytes do not match the sha256 Meta reported');
+    }
+    return { buffer, mimeType: meta.mimeType || response.headers?.get?.('content-type') || '', sha256, size: buffer.length };
+  }
+
+  async deleteMedia(mediaId) {
+    if (typeof mediaId !== 'string' || !MEDIA_ID.test(mediaId)) throw new ValidationError('media id is not valid');
+    const { body } = await this.#graph('DELETE', this.#url(`${mediaId}?phone_number_id=${encodeURIComponent(this.phoneNumberId)}`));
+    return body?.success === true;
+  }
+
+  #trustedMediaHost(url) {
+    let parsed;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return false;
+    }
+    if (parsed.origin === new URL(this.graphBaseUrl).origin) return true;
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return ['fbsbx.com', 'facebook.com', 'fbcdn.net', 'whatsapp.net'].some((root) => host === root || host.endsWith(`.${root}`));
+  }
+}
+
+function safeHost(url) {
+  try {
+    return new URL(url).host;
+  } catch {
+    return 'an invalid URL';
   }
 }

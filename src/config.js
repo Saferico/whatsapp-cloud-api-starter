@@ -81,6 +81,8 @@ export function buildConfig(env = process.env, { mode } = {}) {
     dedupeTtlSeconds: positiveInt(env.WA_DEDUPE_TTL, 600, 'WA_DEDUPE_TTL'),
     requestTimeoutMs: positiveInt(env.WA_REQUEST_TIMEOUT, 10000, 'WA_REQUEST_TIMEOUT'),
     markRead: env.WA_MARK_READ === 'true',
+    maxRetries: positiveInt(env.WA_MAX_RETRIES, 2, 'WA_MAX_RETRIES'),
+    handlerPath: env.WA_HANDLER || '',
   };
 }
 

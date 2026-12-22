@@ -2,7 +2,8 @@ import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { timingSafeEqual } from 'node:crypto';
 import { checkHandshake, parseWebhook, signBody, verifySignature } from './webhook.js';
-import { buildReply, matchRule, validateRules } from './rules.js';
+import { buildReply, matchRule, sendable, validateRules } from './rules.js';
+import { summarize } from './messages.js';
 import { GraphError, ValidationError, WhatsAppClient } from './whatsapp.js';
 import { startMockGraph } from './mock-graph.js';
 import { inspectorPage } from './inspector.js';
@@ -65,13 +66,22 @@ const DEDUPE_MAX = 10000;
  * inspector shows comes from this one log, so it cannot show something the app
  * did not do.
  */
-export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
+const WINDOW_MS = 24 * 60 * 60 * 1000;
+const FREE_FORM = new Set(['text', 'image', 'audio', 'video', 'document', 'sticker', 'buttons', 'list', 'cta_url', 'location', 'reaction']);
+
+/**
+ * onMessage, when given, is your own code. It runs before the rules for every new
+ * message and can return a reply object (or an array of them) to send, null or false
+ * to send nothing, or undefined to let the rules answer.
+ */
+export async function createApp(config, { fetchImpl = globalThis.fetch, onMessage = null } = {}) {
   const rules = validateRules(JSON.parse(readFileSync(config.rulesPath, 'utf8')));
 
   const state = {
     startedAt: Date.now(),
     events: [],
     seen: new Map(),
+    windows: new Map(),
     counts: { received: 0, replied: 0, unmatched: 0, rejected: 0, duplicates: 0 },
     mockGraphUrl: '',
   };
@@ -89,6 +99,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
     graphVersion: config.graphVersion,
     fetchImpl,
     timeoutMs: config.requestTimeoutMs,
+    maxRetries: config.maxRetries ?? 2,
   });
 
   let eventId = 0;
@@ -122,6 +133,32 @@ export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
     return queue;
   }
 
+  function outDetail(reply) {
+    if (reply.kind === 'template') return { template: { name: reply.name, language: reply.language ?? 'en_US', bodyParams: reply.bodyParams ?? [] } };
+    if (reply.kind === 'buttons') return { buttons: reply.buttons };
+    if (reply.kind === 'list') return { button: reply.button, sections: reply.sections };
+    if (reply.kind === 'cta_url') return { label: reply.label, url: reply.url };
+    if (['image', 'audio', 'video', 'document', 'sticker'].includes(reply.kind)) {
+      return { media: { kind: reply.kind, ...(reply.link ? { link: reply.link } : { id: reply.id }) } };
+    }
+    return null;
+  }
+
+  async function deliver(to, reply, { rule = null } = {}) {
+    const sent = await client.send(to, reply);
+    state.counts.replied += 1;
+    log({
+      direction: 'out',
+      kind: reply.kind,
+      to,
+      text: summarize(reply),
+      rule: rule ?? undefined,
+      messageId: sent.messageId,
+      detail: outDetail(reply),
+    });
+    return sent;
+  }
+
   async function handleMessage(message) {
     if (isDuplicate(message.id)) {
       state.counts.duplicates += 1;
@@ -130,7 +167,31 @@ export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
     }
 
     state.counts.received += 1;
-    const rule = matchRule(rules, message);
+    state.windows.delete(message.from);
+    state.windows.set(message.from, Date.now());
+    if (state.windows.size > DEDUPE_MAX) state.windows.delete(state.windows.keys().next().value);
+
+    let handled;
+    if (onMessage) {
+      try {
+        handled = await onMessage(message, {
+          client,
+          config,
+          log,
+          download: () => {
+            if (!message.media) throw new ValidationError('this message carries no media');
+            return client.downloadMedia(message.media.id);
+          },
+          reply: (reply) => deliver(message.from, reply, { rule: 'code' }),
+        });
+      } catch (error) {
+        // Your code threw: log it and let the rules answer, so the customer still hears back.
+        log({ direction: 'system', kind: 'error', text: `onMessage failed, the rules answer instead: ${error.name}: ${error.message}` });
+        handled = undefined;
+      }
+    }
+
+    const rule = handled === undefined ? matchRule(rules, message) : null;
     log({
       direction: 'in',
       kind: 'message',
@@ -139,14 +200,25 @@ export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
       text: message.text,
       type: message.type,
       messageId: message.id,
-      rule: rule?.name ?? null,
+      rule: handled === undefined ? (rule?.name ?? null) : 'code',
+      detail: message.media ? { media: message.media } : message.replyId ? { replyId: message.replyId } : null,
     });
 
-    if (!rule) {
+    const replies =
+      handled === undefined
+        ? rule
+          ? [sendable(buildReply(rule, message), message)]
+          : []
+        : handled
+          ? (Array.isArray(handled) ? handled : [handled])
+          : [];
+
+    if (handled === undefined && !rule) {
       state.counts.unmatched += 1;
       log({ direction: 'system', kind: 'unmatched', text: `no rule matched "${message.text}"` });
       return;
     }
+    if (!replies.length) return;
 
     if (config.markRead) {
       try {
@@ -156,33 +228,18 @@ export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
       }
     }
 
-    const reply = buildReply(rule, message);
-    try {
-      if (reply.kind === 'text') {
-        const sent = await client.sendText(message.from, reply.text);
-        state.counts.replied += 1;
-        log({ direction: 'out', kind: 'text', to: message.from, text: reply.text, rule: rule.name, messageId: sent.messageId });
-      } else {
-        const sent = await client.sendTemplate(message.from, reply.template);
-        state.counts.replied += 1;
+    for (const reply of replies) {
+      try {
+        await deliver(message.from, reply, { rule: rule?.name ?? 'code' });
+      } catch (error) {
         log({
-          direction: 'out',
-          kind: 'template',
-          to: message.from,
-          text: `${reply.template.name} (${reply.template.language}) · ${reply.template.bodyParams.length} parameters: ${reply.template.bodyParams.join(' · ')}`,
-          rule: rule.name,
-          messageId: sent.messageId,
-          detail: { template: reply.template },
+          direction: 'system',
+          kind: 'error',
+          text: `${error.name}: ${error.message}`,
+          rule: rule?.name ?? 'code',
+          detail: error.body ?? null,
         });
       }
-    } catch (error) {
-      log({
-        direction: 'system',
-        kind: 'error',
-        text: `${error.name}: ${error.message}`,
-        rule: rule.name,
-        detail: error.body ?? null,
-      });
     }
   }
 
@@ -272,16 +329,26 @@ export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
       return json(res, 400, { ok: false, error: 'body must be a JSON object' });
     }
 
+    const message =
+      kind === 'text'
+        ? { kind: 'text', text: input.text, previewUrl: Boolean(input.previewUrl), replyTo: input.replyTo }
+        : kind === 'template'
+          ? { kind: 'template', name: input.name, language: input.language ?? 'en_US', bodyParams: input.bodyParams ?? [], headerParams: input.headerParams ?? [] }
+          : input.message;
+
+    // The app only knows the 24-hour window of people who wrote to it since it started.
+    // When it knows the window is closed, it says so instead of letting Meta refuse the send.
+    const last = state.windows.get(input.to);
+    if (message && FREE_FORM.has(message.kind) && last && Date.now() - last > WINDOW_MS) {
+      return json(res, 409, {
+        ok: false,
+        error: `the 24-hour window with ${input.to} closed at ${new Date(last + WINDOW_MS).toISOString()}: send an approved template instead`,
+      });
+    }
+
     try {
-      const sent = kind === 'text'
-        ? await client.sendText(input.to, input.text, { previewUrl: Boolean(input.previewUrl) })
-        : await client.sendTemplate(input.to, {
-            name: input.name,
-            language: input.language ?? 'en_US',
-            bodyParams: input.bodyParams ?? [],
-            headerParams: input.headerParams ?? [],
-          });
-      log({ direction: 'out', kind: 'api', to: input.to, text: kind === 'text' ? input.text : input.name, messageId: sent.messageId });
+      const sent = await client.send(input.to, message);
+      log({ direction: 'out', kind: 'api', to: input.to, text: summarize(message), messageId: sent.messageId, detail: outDetail(message) });
       return json(res, 200, { ok: true, messageId: sent.messageId });
     } catch (error) {
       log({ direction: 'system', kind: 'error', text: `${error.name}: ${error.message}`, detail: error.body ?? null });
@@ -289,6 +356,23 @@ export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
       const status = error instanceof ValidationError ? 400 : error instanceof GraphError ? 502 : 500;
       return json(res, status, { ok: false, error: error.message, graph: error.body ?? null });
     }
+  }
+
+  // What a customer's message looks like inside Meta's payload, for the mock inbound route.
+  async function mockBody(type, { text, replyId, kind, caption }) {
+    if (type === 'text') return { text: { body: text } };
+    if (type === 'interactive') {
+      const pick = { id: replyId, title: text || replyId };
+      return { interactive: kind === 'list_reply' ? { type: 'list_reply', list_reply: pick } : { type: 'button_reply', button_reply: pick } };
+    }
+    if (type === 'location') {
+      return { location: { latitude: 31.2001, longitude: 29.9187, name: text || 'Pinned location', address: '' } };
+    }
+    if (['image', 'audio', 'video', 'document', 'sticker'].includes(type) && mockGraph) {
+      const sample = mockGraph.seedMedia(type);
+      return { [type]: { id: sample.id, mime_type: sample.mimeType, sha256: sample.sha256, ...(caption ? { caption } : {}) } };
+    }
+    return {};
   }
 
   async function handleMockInbound(req, res) {
@@ -300,10 +384,14 @@ export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
       return json(res, 400, { ok: false, error: 'body is not valid JSON' });
     }
     const from = String(input.from ?? '15550100001');
+    const replyId = input.replyId === undefined ? '' : String(input.replyId);
     if (!/^\d{6,15}$/.test(from)) return json(res, 400, { ok: false, error: 'from must be 6 to 15 digits' });
     const text = String(input.text ?? '');
     const name = String(input.name ?? 'Nour');
     const type = String(input.type ?? 'text');
+    if (!['text', 'interactive', 'location', 'image', 'audio', 'video', 'document', 'sticker'].includes(type)) {
+      return json(res, 400, { ok: false, error: `the mock cannot send a "${type}" message` });
+    }
 
     const payload = {
       object: 'whatsapp_business_account',
@@ -323,7 +411,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
                     id: `wamid.mockin.${Date.now()}`,
                     timestamp: String(Math.floor(Date.now() / 1000)),
                     type,
-                    ...(type === 'text' ? { text: { body: text } } : {}),
+                    ...(await mockBody(type, { text, replyId, kind: input.replyKind, caption: input.caption === undefined ? '' : String(input.caption).slice(0, 1024) })),
                   },
                 ],
               },
@@ -381,6 +469,10 @@ export async function createApp(config, { fetchImpl = globalThis.fetch } = {}) {
 
       if (req.method === 'POST' && url.pathname === '/api/send-template') {
         return await handleApiSend(req, res, 'template');
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/messages') {
+        return await handleApiSend(req, res, 'any');
       }
 
       if (config.mode === 'mock' && req.method === 'GET' && url.pathname === '/') {

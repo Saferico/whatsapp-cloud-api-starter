@@ -77,6 +77,14 @@
     border-radius: 999px; padding: 6px 10px; cursor: pointer;
   }
   .chip:hover { border-color: #2f7d59; color: #d8ffe9; }
+  .reply-buttons { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+  .reply-buttons button {
+    background: transparent; border: 1px solid #2f7d59; color: #7ee2b0; border-radius: 8px;
+    padding: 6px 10px; font: inherit; cursor: pointer; text-align: center;
+  }
+  .reply-buttons button:hover { background: #12382a; }
+  .reply-buttons .row-desc { display: block; font-size: 11px; color: #8fb3a3; }
+  .media-note { display: block; font-size: 12px; color: #8fb3a3; margin-top: 4px; }
   .events { flex: 1 1 auto; overflow-y: auto; padding: 8px 10px 14px; }
   .ev { display: grid; grid-template-columns: 54px 18px 1fr; gap: 8px; padding: 8px 6px; border-bottom: 1px solid #1a212b; font-size: 12.5px; }
   .ev:last-child { border-bottom: 0; }
@@ -118,6 +126,10 @@
       <span class="chip">order status</span>
       <span class="chip">I want to talk to a human</span>
       <span class="chip">what are your hours</span>
+      <span class="chip">menu</span>
+      <span class="chip">catalog</span>
+      <span class="chip">where are you?</span>
+      <span class="chip" data-type="image">📷 send a photo</span>
     </div>
     <form class="composer" id="composer">
       <input type="text" id="msg" placeholder="Type a message as the customer…" autocomplete="off">
@@ -152,12 +164,48 @@
     if (ev.direction === 'out') {
       const tag = document.createElement('span');
       tag.className = 'tag';
-      tag.textContent = ev.kind === 'template' ? 'template · ' + ev.rule : 'rule · ' + ev.rule;
+      tag.textContent = (ev.kind === 'text' ? 'rule' : ev.kind) + ' · ' + (ev.rule || 'api');
       el.appendChild(tag);
     }
     const body = document.createElement('div');
     body.textContent = ev.text;
     el.appendChild(body);
+    // Buttons and list rows are clickable: a click goes back in as the customer's tap.
+    const picks = ev.detail && ev.detail.buttons
+      ? ev.detail.buttons.map((b) => ({ id: b.id, title: b.title, kind: 'button_reply' }))
+      : ev.detail && ev.detail.sections
+        ? ev.detail.sections.flatMap((s) => s.rows.map((r) => ({ id: r.id, title: r.title, description: r.description, kind: 'list_reply' })))
+        : [];
+    if (picks.length) {
+      const box = document.createElement('div');
+      box.className = 'reply-buttons';
+      for (const pick of picks) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = pick.title;
+        if (pick.description) {
+          const desc = document.createElement('span');
+          desc.className = 'row-desc';
+          desc.textContent = pick.description;
+          button.appendChild(desc);
+        }
+        button.addEventListener('click', () => inbound({ type: 'interactive', replyId: pick.id, text: pick.title, replyKind: pick.kind }));
+        box.appendChild(button);
+      }
+      el.appendChild(box);
+    }
+    if (ev.detail && ev.detail.label && ev.detail.url) {
+      const link = document.createElement('span');
+      link.className = 'media-note';
+      link.textContent = '↗ ' + ev.detail.url;
+      el.appendChild(link);
+    }
+    if (ev.detail && ev.detail.media) {
+      const note = document.createElement('span');
+      note.className = 'media-note';
+      note.textContent = ev.detail.media.kind + ' · media id ' + (ev.detail.media.id || ev.detail.media.link);
+      el.appendChild(note);
+    }
     const stamp = document.createElement('span');
     stamp.className = 'stamp';
     stamp.textContent = timeOf(ev.at) + (ev.messageId ? '  ' + ev.messageId : '');
@@ -180,14 +228,15 @@
     label.className = 'label';
     label.textContent =
       ev.kind === 'message' ? 'webhook · inbound ' + (ev.type || 'text')
-      : ev.kind === 'text' ? 'graph · text sent'
-      : ev.kind === 'template' ? 'graph · template sent'
+      : ev.direction === 'out' && ev.kind !== 'api' ? 'graph · ' + ev.kind + ' sent'
       : ev.kind === 'status' ? 'webhook · status'
       : ev.kind === 'duplicate' ? 'dedupe · retry ignored'
       : ev.kind === 'unmatched' ? 'rules · no match'
       : ev.kind === 'rejected' ? 'rejected'
       : ev.kind === 'handshake' ? 'webhook · handshake'
       : ev.kind === 'api' ? 'api · send'
+      : ev.kind === 'ignored' ? 'webhook · ignored'
+      : ev.kind === 'media' ? 'code · media'
       : 'system';
     body.appendChild(label);
     const text = document.createElement('div');
@@ -218,7 +267,7 @@
       lastSeq = newest;
 
       thread.innerHTML = '';
-      const chat = state.events.filter((e) => e.kind === 'message' || e.kind === 'text' || e.kind === 'template');
+      const chat = state.events.filter((e) => e.kind === 'message' || (e.direction === 'out' && e.kind !== 'api'));
       if (!chat.length) {
         thread.innerHTML = '<div class="empty">Type a message below. It goes in as a signed webhook, exactly like Meta\'s.</div>';
       }
@@ -233,21 +282,26 @@
     }
   }
 
-  async function send(text) {
-    const value = (text ?? input.value).trim();
-    if (!value) return;
-    input.value = '';
+  async function inbound(body) {
     await fetch('/mock/inbound', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: value }),
+      body: JSON.stringify(body),
     });
     await poll();
   }
 
+  async function send(text) {
+    const value = (text ?? input.value).trim();
+    if (!value) return;
+    input.value = '';
+    await inbound({ text: value });
+  }
+
   form.addEventListener('submit', (event) => { event.preventDefault(); send(); });
   for (const chip of document.querySelectorAll('.chip')) {
-    chip.addEventListener('click', () => send(chip.textContent));
+    chip.addEventListener('click', () =>
+      chip.dataset.type ? inbound({ type: chip.dataset.type, caption: 'a photo from the inspector' }) : send(chip.textContent));
   }
   poll();
   setInterval(poll, 500);

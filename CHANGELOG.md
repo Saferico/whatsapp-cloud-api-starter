@@ -2,6 +2,37 @@
 
 Every version below is on `main`, with the tests that cover it. The README's version badge points at the tag.
 
+## 1.2
+
+The gap to the bigger libraries, closed without adding an install step.
+
+- **Media both ways:** send an image, audio, video, document or sticker by https link or uploaded id.
+  `client.uploadMedia()` checks Meta's accepted types and size limits before uploading. Inbound media is parsed into
+  `message.media`, and `client.downloadMedia()` fetches it with three checks: the access token only goes to Meta's own
+  hosts, the size is capped, and the bytes must match the sha256 Meta reported. `getMedia()` and `deleteMedia()` too.
+- **Interactive messages:** reply buttons (up to 3), list messages (up to 10 rows), CTA URL buttons, location pins,
+  reactions, and replies that quote the customer's message. Inbound button taps, list picks and template quick replies
+  arrive as `message.replyId`.
+- **`src/messages.js`:** one builder per kind, each enforcing Meta's documented limits, shared by the client, the
+  HTTP API and the rules file, so a 21-character button title fails before it is sent, and in the rules file at
+  start-up.
+- **Rules:** any message kind as a reply, `id_any` to answer a tapped button or list row by id in every language,
+  `"quote": true`, and the `{{reply_id}}` placeholder. The shipped file has 11 rules, with a button menu, a list
+  catalogue, a link button and a map pin.
+- **Your own code:** `WA_HANDLER` points at a module whose `onMessage(message, ctx)` runs before the rules and returns
+  replies, nothing, or lets the rules answer. If it throws, the rules answer. `examples/handler.mjs` downloads a
+  customer's photo, reacts to it and quotes it.
+- **`POST /api/messages`** sends any kind. When the app knows a customer's 24-hour window has closed it answers `409`
+  and asks for a template, instead of letting Meta refuse the send.
+- **Retries:** a send Meta throttles (`429`, codes 4, 80007, 130429) is retried after `Retry-After`, up to
+  `WA_MAX_RETRIES` (2 by default). Other errors are not retried, because the message may already be out.
+- **Mock Graph API:** media upload (multipart), lookup, the authenticated download and delete, read receipts answered
+  the way Meta answers them, and Meta's error for an unknown media id.
+- **Inspector:** buttons and list rows in a reply are clickable and go back in as the customer's tap; a chip sends a
+  photo in as a customer.
+- **Docker:** a `Dockerfile` with no install step, running as the `node` user with a health check. CI builds it.
+- 88 tests, still zero dependencies.
+
 ## 1.1
 
 Fixes found in a review of 1.0, each with a test in `test/hardening.test.js`.

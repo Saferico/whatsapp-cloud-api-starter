@@ -13,6 +13,10 @@ test('the shipped rules file is valid and in priority order', () => {
   assert.ok(rules.length >= 5);
   assert.deepEqual(rules.map((r) => r.name), [
     'greeting',
+    'menu',
+    'catalog',
+    'catalog-pick',
+    'store-location',
     'opening-hours',
     'delivery',
     'order-status',
@@ -107,7 +111,7 @@ test('a broken rules file is refused with the reason and the rule', () => {
   );
   assert.throws(() => validateRules({ rules: [{ name: 'x', match: { regex: '(' }, reply: { kind: 'text', text: 'hi' } }] }), /does not compile/);
   assert.throws(() => validateRules({ rules: [{ name: 'x', match: { alway: true }, reply: { kind: 'text', text: 'hi' } }] }), /unknown match key/);
-  assert.throws(() => validateRules({ rules: [{ name: 'x', match: { always: true }, reply: { kind: 'image' } }] }), /reply.kind/);
+  assert.throws(() => validateRules({ rules: [{ name: 'x', match: { always: true }, reply: { kind: 'carousel' } }] }), /reply.kind/);
   assert.throws(
     () => validateRules({ rules: [{ name: 'x', match: { always: true }, reply: { kind: 'template', template: {} } }] }),
     /template.name/

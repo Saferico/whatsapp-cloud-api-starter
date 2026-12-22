@@ -3,51 +3,304 @@
     {
       "name": "greeting",
       "description": "A hello in English or Arabic, answered by name.",
-      "match": { "type": ["text"], "equals_any": ["hi", "hey", "hello", "salam", "salaam", "السلام عليكم", "مرحبا", "أهلا", "اهلا"] },
-      "reply": { "kind": "text", "text": "Hi {{first_name}}! You are through to Nile Home. Ask me about delivery, opening hours, or an order." }
+      "match": {
+        "type": [
+          "text"
+        ],
+        "equals_any": [
+          "hi",
+          "hey",
+          "hello",
+          "salam",
+          "salaam",
+          "السلام عليكم",
+          "مرحبا",
+          "أهلا",
+          "اهلا"
+        ]
+      },
+      "reply": {
+        "kind": "text",
+        "text": "Hi {{first_name}}! You are through to Nile Home. Ask me about delivery, opening hours, or an order."
+      }
+    },
+    {
+      "name": "menu",
+      "description": "The menu as three reply buttons. A tap comes back with the button's id, which the rules below match.",
+      "match": {
+        "type": [
+          "text"
+        ],
+        "equals_any": [
+          "menu",
+          "start",
+          "help",
+          "القائمة",
+          "ابدأ",
+          "مساعدة"
+        ]
+      },
+      "reply": {
+        "kind": "buttons",
+        "header": "Nile Home",
+        "text": "Hi {{first_name}}, what can I help with?",
+        "footer": "Or type \"human\" any time",
+        "buttons": [
+          {
+            "id": "delivery",
+            "title": "Delivery"
+          },
+          {
+            "id": "hours",
+            "title": "Opening hours"
+          },
+          {
+            "id": "order",
+            "title": "My order"
+          }
+        ]
+      }
+    },
+    {
+      "name": "catalog",
+      "description": "A list message: one button that opens a menu of rows.",
+      "match": {
+        "type": [
+          "text"
+        ],
+        "contains_any": [
+          "catalog",
+          "catalogue",
+          "products",
+          "المنتجات",
+          "الكتالوج"
+        ]
+      },
+      "reply": {
+        "kind": "list",
+        "text": "Here is what we stock. Pick a section to see prices.",
+        "button": "Browse",
+        "sections": [
+          {
+            "title": "Living room",
+            "rows": [
+              {
+                "id": "cat_sofas",
+                "title": "Sofas",
+                "description": "From 9,500 EGP"
+              },
+              {
+                "id": "cat_tables",
+                "title": "Coffee tables",
+                "description": "From 2,200 EGP"
+              }
+            ]
+          },
+          {
+            "title": "Bedroom",
+            "rows": [
+              {
+                "id": "cat_beds",
+                "title": "Beds",
+                "description": "From 7,800 EGP"
+              },
+              {
+                "id": "cat_wardrobes",
+                "title": "Wardrobes",
+                "description": "From 11,000 EGP"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "catalog-pick",
+      "description": "A row picked from the catalog list, answered with a link button to that section of the shop.",
+      "match": {
+        "type": [
+          "interactive"
+        ],
+        "id_any": [
+          "cat_sofas",
+          "cat_tables",
+          "cat_beds",
+          "cat_wardrobes"
+        ]
+      },
+      "reply": {
+        "kind": "cta_url",
+        "text": "Good choice. The full range, with photos and sizes, is on the shop.",
+        "label": "Open the shop",
+        "url": "https://example.com/shop?section={{reply_id}}",
+        "quote": true
+      }
+    },
+    {
+      "name": "store-location",
+      "description": "Where the shop is, sent as a map pin.",
+      "match": {
+        "type": [
+          "text"
+        ],
+        "contains_any": [
+          "where",
+          "address",
+          "location",
+          "العنوان",
+          "فين",
+          "مكانكم"
+        ]
+      },
+      "reply": {
+        "kind": "location",
+        "latitude": 31.2156,
+        "longitude": 29.9553,
+        "name": "Nile Home, Smouha",
+        "address": "Fawzi Moaz St, Alexandria"
+      }
     },
     {
       "name": "opening-hours",
       "description": "Opening hours, in English or Arabic.",
-      "match": { "type": ["text"], "contains_any": ["hours", "open", "closing", "مواعيد", "ساعات", "بتفتحوا", "معاد"] },
-      "reply": { "kind": "text", "text": "We are open Saturday to Thursday, 10:00 to 22:00 (Cairo time). Friday we open at 14:00." }
+      "match": {
+        "type": [
+          "text",
+          "interactive"
+        ],
+        "contains_any": [
+          "hours",
+          "open",
+          "closing",
+          "مواعيد",
+          "ساعات",
+          "بتفتحوا",
+          "معاد"
+        ],
+        "id_any": [
+          "hours"
+        ]
+      },
+      "reply": {
+        "kind": "text",
+        "text": "We are open Saturday to Thursday, 10:00 to 22:00 (Cairo time). Friday we open at 14:00."
+      }
     },
     {
       "name": "delivery",
       "description": "Delivery areas and cost.",
-      "match": { "type": ["text"], "contains_any": ["deliver", "delivery", "shipping", "توصيل", "بتوصلوا", "الشحن"] },
-      "reply": { "kind": "text", "text": "Yes: Alexandria and Cairo next day, 45 EGP. Everywhere else in Egypt in 2-3 days, 70 EGP. Free over 1,500 EGP." }
+      "match": {
+        "type": [
+          "text",
+          "interactive"
+        ],
+        "contains_any": [
+          "deliver",
+          "delivery",
+          "shipping",
+          "توصيل",
+          "بتوصلوا",
+          "الشحن"
+        ],
+        "id_any": [
+          "delivery"
+        ]
+      },
+      "reply": {
+        "kind": "text",
+        "text": "Yes: Alexandria and Cairo next day, 45 EGP. Everywhere else in Egypt in 2-3 days, 70 EGP. Free over 1,500 EGP."
+      }
     },
     {
       "name": "order-status",
       "description": "Order questions go out as an approved template, because the answer is not free text.",
-      "match": { "type": ["text"], "contains_any": ["order", "tracking", "طلب", "طلبي", "الأوردر", "اوردر"] },
+      "match": {
+        "type": [
+          "text",
+          "interactive"
+        ],
+        "contains_any": [
+          "order",
+          "tracking",
+          "طلب",
+          "طلبي",
+          "الأوردر",
+          "اوردر"
+        ],
+        "id_any": [
+          "order"
+        ]
+      },
       "reply": {
         "kind": "template",
         "template": {
           "name": "order_update",
           "language": "en_US",
-          "body_params": ["{{first_name}}", "#1042", "out for delivery today"]
+          "body_params": [
+            "{{first_name}}",
+            "#1042",
+            "out for delivery today"
+          ]
         }
       }
     },
     {
       "name": "human-handoff",
       "description": "A person asked for a person.",
-      "match": { "type": ["text"], "contains_any": ["human", "agent", "person", "representative", "موظف", "حد بشري", "انسان"] },
-      "reply": { "kind": "text", "text": "Of course. I have asked the team to pick this up, and someone will reply here within the hour." }
+      "match": {
+        "type": [
+          "text",
+          "interactive"
+        ],
+        "contains_any": [
+          "human",
+          "agent",
+          "person",
+          "representative",
+          "موظف",
+          "حد بشري",
+          "انسان"
+        ],
+        "id_any": [
+          "human"
+        ]
+      },
+      "reply": {
+        "kind": "text",
+        "text": "Of course. I have asked the team to pick this up, and someone will reply here within the hour."
+      }
     },
     {
       "name": "media-received",
       "description": "Photos, voice notes and documents: acknowledged, then a person looks.",
-      "match": { "type": ["image", "audio", "video", "document", "sticker"], "always": true },
-      "reply": { "kind": "text", "text": "Thanks, I have it. A person on the team will look and come back to you here." }
+      "match": {
+        "type": [
+          "image",
+          "audio",
+          "video",
+          "document",
+          "sticker"
+        ],
+        "always": true
+      },
+      "reply": {
+        "kind": "text",
+        "text": "Thanks, I have it. A person on the team will look and come back to you here."
+      }
     },
     {
       "name": "fallback",
       "description": "Nothing matched, so say so plainly and offer the menu.",
-      "match": { "type": ["text"], "always": true },
-      "reply": { "kind": "text", "text": "I am not sure about that one. I can help with delivery, opening hours, or an order status. Type \"human\" if you would rather talk to a person." }
+      "match": {
+        "type": [
+          "text"
+        ],
+        "always": true
+      },
+      "reply": {
+        "kind": "text",
+        "text": "I am not sure about that one. I can help with delivery, opening hours, or an order status. Type \"human\" if you would rather talk to a person."
+      }
     }
   ]
 }

@@ -4,12 +4,12 @@
 
 **Um bot de WhatsApp Cloud API que você vê funcionando em um minuto: webhook, verificação de assinatura, chamada de envio, um template e regras em um arquivo JSON.**
 
-[![version](https://img.shields.io/badge/version-1.1.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.1.0)
+[![version](https://img.shields.io/badge/version-1.2.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.2.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-66%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-88%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
-![rules](https://img.shields.io/badge/rules-7-2ea44f)
+![rules](https://img.shields.io/badge/rules-11-2ea44f)
 
 ![O inspetor: três mensagens digitadas, cada uma chegando como webhook assinado, casando com uma regra, e a resposta aparecendo como o corpo que a chamada ao Graph recebeu](docs/hero.gif)
 
@@ -38,7 +38,7 @@ Abra <http://127.0.0.1:3000> e digite uma mensagem. Node 20 ou mais novo, sem pa
 | --- | --- |
 | <img src="docs/screenshot-inspector.png" width="460" alt="O inspetor com a conversa e o registro de eventos ao lado"> | **O inspetor.** `npm run mock` e digite como o cliente. Cada mensagem chega como webhook assinado, a regra que casou aparece nomeada na linha, e a resposta no chat é o corpo que a chamada ao Graph recebeu de fato. A última linha é um webhook real sem assinatura, recusado pela verificação. |
 | <img src="docs/screenshot-template.png" width="300" alt="O registro no envio do template, com seu payload JSON"> | **Um template, de ponta a ponta.** "order status" casa com a regra de template, e o payload que o app enviou é `order_update` em `en_US` com seus três parâmetros de corpo preenchidos pela mensagem e pela regra. |
-| <img src="docs/screenshot-tests.png" width="460" alt="O fim da execução dos testes: 66 passando"> | **Os testes.** `npm test`: 66 testes sobre o handshake, a assinatura, o analisador, as regras, o cliente do Graph, o simulador e o caminho completo do webhook à resposta. Este é o fim de uma execução real. |
+| <img src="docs/screenshot-tests.png" width="460" alt="O fim da execução dos testes: 88 passando"> | **Os testes.** `npm test`: 88 testes sobre o handshake, a assinatura, o analisador, as regras, o cliente do Graph, o simulador e o caminho completo do webhook à resposta. Este é o fim de uma execução real. |
 | <img src="docs/screenshot-send.png" width="420" alt="Um terminal com npm run send e o payload exato do Graph"> | **A chamada de envio.** `npm run send` no modo simulado imprime a requisição exata que o app enviaria à Meta e depois o id que a API respondeu. Nada é enviado a lugar nenhum. |
 
 ## O que tem dentro
@@ -48,10 +48,14 @@ Abra <http://127.0.0.1:3000> e digite uma mensagem. Node 20 ou mais novo, sem pa
 | 🔌 | **As duas metades do webhook** | `GET /webhook` responde ao handshake de verify-token com o challenge; `POST /webhook` verifica `X-Hub-Signature-256` como HMAC do corpo cru, comparado em tempo constante. |
 | ✍️ | **Uma chamada de envio** | `POST /api/send` e `npm run send` para texto livre, com a janela de 24 horas explicada onde importa. |
 | 📨 | **Um exemplo de template** | `order_update` com três parâmetros de corpo: como resposta de regra, por `POST /api/send-template` e por `npm run send-template`. |
-| 🧠 | **Regras em um arquivo JSON** | `config/rules.json`: 7 regras, a primeira que casa vence, `contains_any`, `equals_any`, `starts_with`, `regex` e `always`, filtradas por tipo de mensagem, com marcadores como `{{first_name}}`. Um arquivo quebrado é recusado com o nome da regra e o motivo. |
+| 🧠 | **Regras em um arquivo JSON** | `config/rules.json`: 11 regras, a primeira que casa vence, `contains_any`, `equals_any`, `starts_with`, `regex` e `always`, filtradas por tipo de mensagem, com marcadores como `{{first_name}}`. Um arquivo quebrado é recusado com o nome da regra e o motivo. |
 | 🧪 | **Um simulador local da Graph API** | `src/mock-graph.js` responde a `POST /{version}/{phone-number-id}/messages` como a Meta, então todo o caminho de envio roda sem app da Meta, sem token e sem número de telefone. |
 | 🖥️ | **Um inspetor** | Uma página de desenvolvimento que lê o registro de eventos do próprio app: webhook recebido, regra que casou, chamada ao Graph e seu payload. |
 | 🔁 | **Seguro contra reenvio** | A Meta reenvia webhooks; um id de mensagem é respondido uma vez e lembrado por dez minutos (`WA_DEDUPE_TTL`). |
+| 🖼️ | **Mídia nos dois sentidos** | Envie imagem, áudio, vídeo, documento ou figurinha por link https ou id enviado; `client.uploadMedia()` confere antes os tipos e tamanhos da Meta. A mídia recebida é lida, e `downloadMedia()` a baixa mandando o token só para os hosts da Meta, com limite de tamanho e conferindo o sha256 informado pela Meta. |
+| 🔘 | **Botões, listas, links, localizações, reações** | Até 3 botões de resposta, uma lista de até 10 linhas, um botão de URL, uma localização, uma reação e uma resposta que cita a mensagem do cliente. Cada construtor em `src/messages.js` aplica os limites documentados da Meta, então um título de botão com 21 caracteres falha antes do envio. |
+| 🧩 | **Seu código ao lado das regras** | `WA_HANDLER=examples/handler.mjs`: um `onMessage(message, ctx)` que roda antes das regras e devolve respostas, nada, ou deixa as regras responderem. O exemplo baixa a foto do cliente, reage e a cita. Se o seu código lançar um erro, ele é registrado e as regras respondem. |
+| 🐳 | **Um Dockerfile sem passo de instalação** | `docker build -t wa-starter . && docker run --env-file .env -e HOST=0.0.0.0 -p 3000:3000 wa-starter`. A imagem é `node:22-alpine` e este repositório, com o usuário `node` e um health check em `/health`. |
 | 🔒 | **Segredos fora dos logs** | O token de acesso é mascarado em todo lugar onde é impresso, nunca vai para o registro de eventos, e `ADMIN_TOKEN` pode trancar os dois endpoints de envio. |
 | 🧾 | **Erros acionáveis** | Um envio que falha lança um `GraphError` que mantém o status HTTP, o `code`, o `error_subcode` e o `fbtrace_id` da Meta. |
 | ⚙️ | **Sem dependências** | `node:http`, `node:crypto`, `node:test`. O `package.json` tem `dependencies` e `devDependencies` vazios. |
@@ -62,13 +66,13 @@ Cada número abaixo foi medido nesta árvore, na máquina indicada sob a tabela.
 
 | O que | Número | Como foi medido |
 | --- | --- | --- |
-| Suíte de testes | **66 testes, 0,68 s** | `npm test`, o tempo do próprio executor de testes do Node |
-| Início a frio até o primeiro `200` | **94,9 ms** (mediana de 5) | `node src/server.js --mock` em um processo novo, consultando `/health` a cada 2 ms; as cinco execuções foram 103,2, 90,4, 90,7, 99,1 e 94,9 ms |
-| Do webhook à resposta enviada | **2,7 ms** (mediana de 20) | um `POST /webhook` assinado em localhost, medido até a resposta voltar, com a resposta passando pelo simulador do Graph |
-| Casamento de regras | **3,8 µs por mensagem** | `matchRule` sobre as 7 regras incluídas, 1.000 mensagens, uma passada |
-| Regras | **7** | contadas em `config/rules.json` |
+| Suíte de testes | **88 testes, 0,77 s** | `npm test`, o tempo do próprio executor de testes do Node |
+| Início a frio até o primeiro `200` | **110,1 ms** (mediana de 5) | `node src/server.js --mock` em um processo novo, consultando `/health` a cada 2 ms; as cinco execuções foram 132,8, 104,1, 118,3, 101,0 e 110,1 ms |
+| Do webhook à resposta enviada | **3,3 ms** (mediana de 20) | um `POST /webhook` assinado em localhost, medido até a resposta voltar, com a resposta passando pelo simulador do Graph |
+| Casamento de regras | **5,6 µs por mensagem** | `matchRule` sobre as 11 regras incluídas, 1.000 mensagens, uma passada |
+| Regras | **11** | contadas em `config/rules.json` |
 | Idiomas | **7** arquivos README, e regras que casam com texto em árabe e inglês | os arquivos deste repositório |
-| Código | **1.530 linhas** em `src/` (JS e a página do inspetor), 919 de testes | `cat src/*.js src/*.html \| wc -l` e `cat test/*.js \| wc -l` |
+| Código | **2.373 linhas** em `src/` (JS e a página do inspetor), 1.237 de testes | `cat src/*.js src/*.html \| wc -l` e `cat test/*.js \| wc -l` |
 | Dependências em execução | **0** | o `package.json` não tem `dependencies` nem `devDependencies`; não há passo de instalação |
 
 Máquina: 4 vCPU Intel Xeon 2.30 GHz, 16 GB de RAM, Linux 6.18, Node 22.24.0. Os números de latência são de localhost contra o simulador: na internet, a ida e volta até a Meta os supera em duas ou três ordens de grandeza.
@@ -88,6 +92,7 @@ flowchart TD
     src_env_js["env.js"]
     src_inspector_html["inspector.html"]
     src_inspector_js["inspector.js"]
+    src_messages_js["messages.js"]
     src_mock_graph_js["mock-graph.js"]
     src_rules_js["rules.js"]
     src_server_js["server.js"]
@@ -100,15 +105,18 @@ flowchart TD
     scripts_send_mjs["send.mjs"]
   end
   src_app_js --> src_inspector_js
+  src_app_js --> src_messages_js
   src_app_js --> src_mock_graph_js
   src_app_js --> src_rules_js
   src_app_js --> src_webhook_js
   src_app_js --> src_whatsapp_js
   src_config_js --> src_env_js
   src_config_js --> src_whatsapp_js
+  src_rules_js --> src_messages_js
   src_server_js --> src_app_js
   src_server_js --> src_config_js
   src_server_js --> src_env_js
+  src_whatsapp_js --> src_messages_js
   scripts_bench_mjs --> src_app_js
   scripts_bench_mjs --> src_config_js
   scripts_bench_mjs --> src_rules_js
@@ -143,28 +151,28 @@ Fora da janela de atendimento de 24 horas a Meta recusa texto livre. É para iss
 
 - **Não é uma plataforma de bots.** Um processo, um número, um arquivo de regras. Sem roteamento multi-inquilino, sem banco de dados, sem interface de administração além do inspetor de desenvolvimento.
 - **Não é um gerenciador de templates.** Envia templates; não cria nem submete para aprovação.
-- **Não é um pipeline de mídia.** Fotos e mensagens de voz são respondidas por uma regra; nada é baixado, guardado ou transcrito.
+- **Não é um armazenamento de mídia.** A mídia é baixada quando você pede e entregue ao seu código; nada é guardado ou transcrito por você.
 - **Não é persistente.** O registro de eventos e a memória de duplicados ficam na RAM e somem ao reiniciar.
 - **Não é uma ferramenta de conformidade.** Registros de opt-in, a janela de 24 horas e as regras comerciais da Meta são sua responsabilidade; o app explica onde se aplicam mas não pode impô-las por você.
-- **Não é a Graph API.** Cobre texto, um formato de template e confirmações de leitura. Listas interativas, botões, flows, catálogos e upload de mídia não estão implementados.
+- **Não é toda a Graph API.** Cobre texto, templates com parâmetros de texto, mídia, botões de resposta, listas, botões de URL, localizações, reações, confirmações de leitura e o indicador de digitação. Flows, catálogos de produtos, cartões de contato e cabeçalhos de mídia em templates não estão implementados.
 
 ## Roteiro
 
-Nada abaixo é dado como feito.
+Um item marcado está nesta versão, com seus testes; um sem marca não é dado como feito.
 
-- [ ] Mídia: baixar uma imagem ou mensagem de voz recebida e enviar uma de volta
-- [ ] Respostas interativas: botões e listas, recebendo e enviando
+- [x] Mídia: baixar uma imagem ou mensagem de voz recebida e enviar uma de volta (1.2)
+- [x] Respostas interativas: botões e listas, recebendo e enviando (1.2)
 - [ ] Um segundo formato de template com parâmetro de cabeçalho e botão de URL
 - [ ] Armazenamento SQLite opcional para o registro de eventos e a memória de duplicados
 - [ ] Um caminho `docker compose up` que termina TLS na frente do app
-- [ ] Regras que leem de um pequeno menu de respostas em vez de só casar texto
+- [x] Regras que leem de um pequeno menu de respostas em vez de só casar texto (1.2)
 
 Um guia mais longo, com exemplo trabalhado, perguntas frequentes e solução de problemas, está em [docs/GUIDE.md](docs/GUIDE.md).
 
 ## Contribuindo
 
 ```bash
-npm test          # 66 testes, meio segundo
+npm test          # 88 testes, meio segundo
 npm run mock      # o app e o inspetor em http://127.0.0.1:3000
 npm run bench     # medir de novo os números deste arquivo
 ```

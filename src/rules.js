@@ -3,6 +3,8 @@
  * match wins. A rule can answer with plain text or with an approved template.
  */
 
+import { REPLY_KINDS, buildMessage, summarize } from './messages.js';
+
 export class RulesError extends Error {
   constructor(message) {
     super(message);
@@ -10,7 +12,7 @@ export class RulesError extends Error {
   }
 }
 
-const MATCH_KEYS = ['type', 'contains_any', 'equals_any', 'starts_with', 'regex', 'always'];
+const MATCH_KEYS = ['type', 'contains_any', 'equals_any', 'starts_with', 'regex', 'id_any', 'always'];
 
 function asArray(value, where) {
   if (value === undefined) return [];
@@ -44,7 +46,7 @@ function normalizeRule(rule, index, seenNames) {
   const conditions = MATCH_KEYS.filter((key) => key !== 'type' && match[key] !== undefined && match[key] !== false);
   if (!conditions.length) {
     throw new RulesError(
-      `${where} ("${name}") has no match condition. Add contains_any, equals_any, starts_with, regex, or {"always": true} for the catch-all.`
+      `${where} ("${name}") has no match condition. Add contains_any, equals_any, starts_with, regex, id_any, or {"always": true} for the catch-all.`
     );
   }
 
@@ -58,6 +60,7 @@ function normalizeRule(rule, index, seenNames) {
     contains_any: asArray(match.contains_any, `${where} ("${name}") contains_any`),
     equals_any: asArray(match.equals_any, `${where} ("${name}") equals_any`),
     starts_with: asArray(match.starts_with, `${where} ("${name}") starts_with`),
+    id_any: asArray(match.id_any, `${where} ("${name}") id_any`),
     regex: match.regex ?? null,
     always: match.always === true,
     case_sensitive: match.case_sensitive === true,
@@ -78,13 +81,18 @@ function normalizeRule(rule, index, seenNames) {
   }
 
   const reply = rule.reply;
-  if (!reply || typeof reply !== 'object') {
+  if (!reply || typeof reply !== 'object' || Array.isArray(reply)) {
     throw new RulesError(`${where} ("${name}") needs a reply object`);
   }
+  if (!REPLY_KINDS.includes(reply.kind)) {
+    throw new RulesError(`${where} ("${name}") reply.kind must be one of ${REPLY_KINDS.join(', ')}, got "${reply.kind}"`);
+  }
+  let normalizedReply;
   if (reply.kind === 'text') {
     if (typeof reply.text !== 'string' || !reply.text.trim()) {
       throw new RulesError(`${where} ("${name}") text reply needs "text"`);
     }
+    normalizedReply = { kind: 'text', text: reply.text };
   } else if (reply.kind === 'template') {
     const template = reply.template;
     if (!template || typeof template.name !== 'string' || !template.name.trim()) {
@@ -94,8 +102,29 @@ function normalizeRule(rule, index, seenNames) {
       throw new RulesError(`${where} ("${name}") reply.template.language must be a string like "en_US"`);
     }
     asArray(template.body_params, `${where} ("${name}") reply.template.body_params`);
+    normalizedReply = {
+      kind: 'template',
+      template: {
+        name: template.name.trim(),
+        language: template.language ?? 'en_US',
+        body_params: template.body_params ?? [],
+      },
+    };
   } else {
-    throw new RulesError(`${where} ("${name}") reply.kind must be "text" or "template", got "${reply.kind}"`);
+    const { quote, ...fields } = reply;
+    normalizedReply = fields;
+  }
+  if (reply.quote !== undefined && typeof reply.quote !== 'boolean') {
+    throw new RulesError(`${where} ("${name}") reply.quote must be true or false`);
+  }
+  normalizedReply.quote = reply.quote === true;
+
+  // The reply is built once now, with sample values, through the same code that builds
+  // the real message, so a button title that is too long fails at start-up, not at 2 a.m.
+  try {
+    buildMessage('15550100000', sendable(renderReply(normalizedReply, SAMPLE_VARS), SAMPLE_MESSAGE));
+  } catch (error) {
+    throw new RulesError(`${where} ("${name}") reply is not a message Meta would accept: ${error.message}`);
   }
 
   return {
@@ -103,18 +132,21 @@ function normalizeRule(rule, index, seenNames) {
     description: typeof rule.description === 'string' ? rule.description : '',
     enabled: rule.enabled !== false,
     match: normalizedMatch,
-    reply: reply.kind === 'text'
-      ? { kind: 'text', text: reply.text }
-      : {
-          kind: 'template',
-          template: {
-            name: reply.template.name.trim(),
-            language: reply.template.language ?? 'en_US',
-            body_params: reply.template.body_params ?? [],
-          },
-        },
+    reply: normalizedReply,
   };
 }
+
+const SAMPLE_VARS = {
+  name: 'Nour Hassan',
+  first_name: 'Nour',
+  from: '15550100000',
+  text: 'sample',
+  type: 'text',
+  rule: 'sample',
+  reply_id: 'sample',
+  time: '2026-01-01T00:00:00.000Z',
+};
+const SAMPLE_MESSAGE = { id: 'wamid.sample' };
 
 export function validateRules(doc) {
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) {
@@ -145,6 +177,10 @@ function startsWithAny(haystack, needles, caseSensitive) {
 export function ruleMatches(rule, message) {
   const match = rule.match;
   if (match.type.length && !match.type.includes('*') && !match.type.includes(message.type)) return false;
+
+  // A tapped button or list row is matched by its id, which stays the same in every
+  // language, before any text condition is looked at.
+  if (match.id_any.length && message.replyId && match.id_any.includes(message.replyId)) return true;
 
   const text = message.text ?? '';
   const checks = [];
@@ -183,26 +219,47 @@ export function variablesFor(message, rule) {
     text: message.text ?? '',
     type: message.type ?? '',
     rule: rule?.name ?? '',
+    reply_id: message.replyId ?? '',
     time: new Date().toISOString(),
   };
 }
 
+/** Renders {{placeholders}} in every string of a reply, however deep, and leaves numbers alone. */
+export function renderReply(value, vars) {
+  if (typeof value === 'string') return render(value, vars);
+  if (Array.isArray(value)) return value.map((item) => renderReply(item, vars));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, renderReply(item, vars)]));
+  }
+  return value;
+}
+
 /**
- * Turns a matched rule into the payload the caller sends: a text body, or a
- * template with its body parameters rendered.
+ * Turns a matched rule into the reply the caller sends: a text body, a template with
+ * its body parameters rendered, or any other kind with its placeholders filled in.
  */
 export function buildReply(rule, message) {
   const vars = variablesFor(message, rule);
-  if (rule.reply.kind === 'text') {
-    return { kind: 'text', text: render(rule.reply.text, vars) };
+  const reply = renderReply(rule.reply, vars);
+  if (reply.kind === 'text') return { kind: 'text', text: reply.text, quote: reply.quote };
+  if (reply.kind === 'template') {
+    const { name, language, body_params: bodyParams } = reply.template;
+    return { kind: 'template', template: { name, language, bodyParams }, quote: reply.quote };
   }
-  const { name, language, body_params: bodyParams } = rule.reply.template;
-  return {
-    kind: 'template',
-    template: {
-      name,
-      language,
-      bodyParams: bodyParams.map((param) => render(param, vars)),
-    },
-  };
+  return reply;
 }
+
+/** The reply in the shape client.send() takes, with the quote and the reaction target filled in. */
+export function sendable(reply, message) {
+  const { quote, template, ...rest } = reply;
+  const out = reply.kind === 'template' ? { kind: 'template', ...template } : { ...rest };
+  if (out.kind === 'template' && template.body_params) {
+    out.bodyParams = template.body_params;
+    delete out.body_params;
+  }
+  if (out.kind === 'reaction') out.messageId = message.id;
+  else if (quote && message?.id) out.replyTo = message.id;
+  return out;
+}
+
+export { summarize };
