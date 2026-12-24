@@ -315,6 +315,15 @@ export function locationMessage(to, { latitude, longitude, name, address, replyT
 }
 
 /**
+ * Asks the customer to share their location: WhatsApp shows a "Send location" button
+ * under the text, and the answer arrives as an ordinary location message.
+ */
+export function locationRequestMessage(to, { text, replyTo } = {}) {
+  str(text, 'text', { max: LIMITS.buttonsBody });
+  return interactive(to, { type: 'location_request_message', body: { text }, action: { name: 'send_location' } }, replyTo);
+}
+
+/**
  * A WhatsApp Flow: a form the customer fills in without leaving the chat. The answers
  * come back as a webhook message with message.flow.response. Send exactly one of
  * flowId or flowName; screen and data open the flow on its first screen with values.
@@ -493,7 +502,7 @@ export function reactionMessage(to, { messageId, emoji = '' } = {}) {
  * One entry point for every kind, used by the rules, the HTTP API and code handlers:
  * a reply object { kind, ...fields } in, the Cloud API payload out.
  */
-export const REPLY_KINDS = ['text', 'template', ...MEDIA_KINDS, 'buttons', 'list', 'cta_url', 'location', 'reaction', 'flow', 'product', 'product_list', 'catalog', 'contacts'];
+export const REPLY_KINDS = ['text', 'template', ...MEDIA_KINDS, 'buttons', 'list', 'cta_url', 'location', 'location_request', 'reaction', 'flow', 'product', 'product_list', 'catalog', 'contacts'];
 
 export function buildMessage(to, reply) {
   if (!reply || typeof reply !== 'object' || Array.isArray(reply)) fail('message must be an object with a "kind"');
@@ -511,6 +520,8 @@ export function buildMessage(to, reply) {
       return ctaUrlMessage(to, fields);
     case 'location':
       return locationMessage(to, fields);
+    case 'location_request':
+      return locationRequestMessage(to, fields);
     case 'reaction':
       return reactionMessage(to, fields);
     case 'flow':
@@ -544,6 +555,8 @@ export function summarize(reply) {
       return `${reply.text}  ↗ ${reply.label}`;
     case 'location':
       return `📍 ${reply.name ?? ''} ${reply.address ?? ''} (${reply.latitude}, ${reply.longitude})`.replace(/\s+/g, ' ').trim();
+    case 'location_request':
+      return `${reply.text}  📍 Send location`;
     case 'reaction':
       return `reacted ${reply.emoji || '(removed)'}`;
     case 'flow':

@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs';
 import { timingSafeEqual } from 'node:crypto';
 import { checkHandshake, parseWebhook, signBody, verifySignature } from './webhook.js';
 import { buildReply, matchRule, sendable, validateRules } from './rules.js';
-import { summarize } from './messages.js';
+import { buildMessage, summarize } from './messages.js';
+import { isOpen, nextOpening } from './hours.js';
+import { createForwarder } from './forward.js';
+import { BroadcastError, planBroadcast } from './broadcast.js';
 import { GraphError, ValidationError, WhatsAppClient } from './whatsapp.js';
 import { startMockGraph } from './mock-graph.js';
 import { inspectorPage } from './inspector.js';
@@ -77,17 +80,29 @@ function normalizeKeyword(text) {
  * did not do.
  */
 const WINDOW_MS = 24 * 60 * 60 * 1000;
-const FREE_FORM = new Set(['text', 'image', 'audio', 'video', 'document', 'sticker', 'buttons', 'list', 'cta_url', 'location', 'reaction']);
+const FREE_FORM = new Set(['text', 'image', 'audio', 'video', 'document', 'sticker', 'buttons', 'list', 'cta_url', 'location', 'location_request', 'reaction']);
+const WA_ID = /^\d{6,15}$/;
+
+/** One line for a customer's message in a handoff transcript or a forwarded event. */
+function describeIncoming(message) {
+  if (message.text) return message.text;
+  if (message.location) return `📍 ${message.location.latitude}, ${message.location.longitude}`;
+  return `[${message.type}]`;
+}
 
 /**
  * onMessage, when given, is your own code. It runs before the rules for every new
  * message and can return a reply object (or an array of them) to send, null or false
  * to send nothing, or undefined to let the rules answer.
  */
-export async function createApp(config, { fetchImpl = globalThis.fetch, onMessage = null, onFlow = null } = {}) {
+export async function createApp(config, { fetchImpl = globalThis.fetch, onMessage = null, onFlow = null, now = () => new Date() } = {}) {
   const rules = validateRules(JSON.parse(readFileSync(config.rulesPath, 'utf8')));
 
-  const store = createStore({ path: config.stateFile ?? '', sessionTtlMs: (config.sessionTtlSeconds ?? 86400) * 1000 });
+  const store = createStore({
+    path: config.stateFile ?? '',
+    sessionTtlMs: (config.sessionTtlSeconds ?? 86400) * 1000,
+    handoffTtlMs: (config.handoffTtlSeconds ?? 43200) * 1000,
+  });
   const state = {
     startedAt: Date.now(),
     events: [],
@@ -95,6 +110,9 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     windows: store.windows,
     store,
     counts: { received: 0, replied: 0, unmatched: 0, rejected: 0, duplicates: 0 },
+    // For GET /metrics: what was sent, what failed and why, what Meta reported back.
+    metrics: { sentByKind: {}, errorsByCode: {}, statuses: {}, handoffs: 0, optOuts: 0, optIns: 0, broadcastSends: 0 },
+    broadcasts: new Map(),
     mockGraphUrl: '',
   };
 
@@ -136,6 +154,17 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     if (state.events.length > 500) state.events.shift();
     return event;
   }
+
+  const forwarder = createForwarder({
+    url: config.forwardUrl ?? '',
+    secret: config.forwardSecret ?? '',
+    fetchImpl,
+    onError: (event, error) => log({ direction: 'system', kind: 'error', text: `forwarding "${event}" to WA_FORWARD_URL failed: ${error?.message ?? 'no answer'}` }),
+  });
+
+  const bump = (bucket, key) => {
+    bucket[key] = (bucket[key] ?? 0) + 1;
+  };
 
   // The Map keeps insertion order, which is arrival order, so expired ids are always
   // at the front: the sweep stops at the first live one instead of scanning everything.
@@ -179,8 +208,19 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     }
   }
 
+  async function sendCounted(to, reply) {
+    try {
+      const sent = await client.send(to, reply);
+      bump(state.metrics.sentByKind, reply.kind);
+      return sent;
+    } catch (error) {
+      bump(state.metrics.errorsByCode, error instanceof GraphError ? String(error.code ?? error.status ?? 'graph') : error.name);
+      throw error;
+    }
+  }
+
   async function deliver(to, reply, { rule = null } = {}) {
-    const sent = await client.send(to, reply);
+    const sent = await sendCounted(to, reply);
     store.recordSent(sent.messageId, { to, kind: reply.kind });
     if (config.mode === 'mock' && config.mockStatuses) simulateStatuses(sent.messageId, to);
     state.counts.replied += 1;
@@ -196,6 +236,24 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     return sent;
   }
 
+  function startHandoff(waId, reason, { name = '' } = {}) {
+    const already = store.handoffOf(waId);
+    const entry = store.handoff(waId, { reason });
+    if (!already) {
+      state.metrics.handoffs += 1;
+      log({ direction: 'system', kind: 'handoff', to: waId, text: `${waId} handed to a person (${reason || 'no reason given'}); the bot stays quiet until the team resumes it` });
+      forwarder.emit('handoff', { waId, name, reason, since: entry.since });
+    }
+    return entry;
+  }
+
+  function resumeBot(waId, by = 'team') {
+    if (!store.resume(waId)) return false;
+    log({ direction: 'system', kind: 'handoff', to: waId, text: `the bot answers ${waId} again (resumed by ${by})` });
+    forwarder.emit('resume', { waId, by });
+    return true;
+  }
+
   async function handleMessage(message) {
     if (isDuplicate(message.id)) {
       state.counts.duplicates += 1;
@@ -208,23 +266,37 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     state.windows.set(message.from, Date.now());
     if (state.windows.size > DEDUPE_MAX) state.windows.delete(state.windows.keys().next().value);
     store.touch();
+    const handoff = store.handoffOf(message.from);
+    forwarder.emit('message', { ...message, handedOff: Boolean(handoff) });
 
     // STOP and START are handled before anything else, so no rule or code can talk over them.
     const keyword = (message.type === 'text' || message.type === 'button' || message.type === 'interactive') ? normalizeKeyword(message.text) : '';
     if (keyword && config.optOutKeywords?.includes(keyword)) {
       store.optOut(message.from, keyword);
+      state.metrics.optOuts += 1;
+      forwarder.emit('opt_out', { waId: message.from, keyword });
       log({ direction: 'in', kind: 'message', from: message.from, name: message.name, text: message.text, type: message.type, messageId: message.id, rule: 'opt-out' });
       if (config.optOutReply) await safeDeliver(message.from, { kind: 'text', text: config.optOutReply }, 'opt-out');
       return;
     }
     if (keyword && config.optInKeywords?.includes(keyword) && store.optOuts.has(message.from)) {
       store.optIn(message.from);
+      state.metrics.optIns += 1;
+      forwarder.emit('opt_in', { waId: message.from, keyword });
       log({ direction: 'in', kind: 'message', from: message.from, name: message.name, text: message.text, type: message.type, messageId: message.id, rule: 'opt-in' });
       if (config.optInReply) await safeDeliver(message.from, { kind: 'text', text: config.optInReply }, 'opt-in');
       return;
     }
 
+    // A person has this conversation: keep the message for them and stay out of the way.
+    if (handoff) {
+      store.noteHandoff(message.from, { from: 'customer', text: describeIncoming(message), messageId: message.id });
+      log({ direction: 'in', kind: 'message', from: message.from, name: message.name, text: message.text, type: message.type, messageId: message.id, rule: 'handoff', detail: message.media ? { media: message.media } : null });
+      return;
+    }
+
     let handled;
+    let handoffReason = null;
     if (onMessage) {
       const session = store.session(message.from);
       try {
@@ -236,6 +308,11 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
           optedOut: store.optOuts.has(message.from),
           endSession: () => {
             for (const key of Object.keys(session)) delete session[key];
+          },
+          now: now(),
+          isOpen: isOpen(rules.businessHours, now()),
+          handoff: (reason = 'code') => {
+            handoffReason = String(reason);
           },
           download: () => {
             if (!message.media) throw new ValidationError('this message carries no media');
@@ -251,7 +328,9 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
       store.saveSession(message.from, session);
     }
 
-    const rule = handled === undefined ? matchRule(rules, message) : null;
+    const at = now();
+    const rule = handled === undefined ? matchRule(rules, message, { now: at }) : null;
+    if (rule?.handoff) handoffReason = rule.name;
     log({
       direction: 'in',
       kind: 'message',
@@ -267,7 +346,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     const replies =
       handled === undefined
         ? rule
-          ? [sendable(buildReply(rule, message), message)]
+          ? [sendable(buildReply(rule, message, { now: at }), message)]
           : []
         : handled
           ? (Array.isArray(handled) ? handled : [handled])
@@ -278,7 +357,13 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
       log({ direction: 'system', kind: 'unmatched', text: `no rule matched "${message.text}"` });
       return;
     }
-    if (!replies.length) return;
+    if (!replies.length) {
+      if (handoffReason) {
+        startHandoff(message.from, handoffReason, { name: message.name });
+        store.noteHandoff(message.from, { from: 'customer', text: describeIncoming(message), messageId: message.id });
+      }
+      return;
+    }
 
     if (config.markRead) {
       try {
@@ -300,6 +385,11 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
           detail: error.body ?? null,
         });
       }
+    }
+    if (handoffReason) {
+      startHandoff(message.from, handoffReason, { name: message.name });
+      store.noteHandoff(message.from, { from: 'customer', text: describeIncoming(message), messageId: message.id });
+      for (const reply of replies) store.noteHandoff(message.from, { from: 'bot', text: summarize(reply) });
     }
   }
 
@@ -350,6 +440,8 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
         ? { code: status.error.code ?? null, title: status.error.title ?? explained?.title ?? '', hint: explained?.hint ?? status.error.error_data?.details ?? '' }
         : null;
       store.recordStatus({ id: status.id, status: status.status, recipient: status.recipient, timestamp: status.timestamp, error });
+      bump(state.metrics.statuses, status.status);
+      forwarder.emit('status', { id: status.id, status: status.status, recipient: status.recipient, error });
       log({
         direction: 'system',
         kind: 'status',
@@ -393,6 +485,205 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     return true;
   }
 
+  // The app only knows the 24-hour window of people who wrote to it (since it started, or
+  // since WA_STATE_FILE was created). When it knows the window is closed, it says so
+  // instead of letting Meta refuse the send.
+  function windowClosed(to, message) {
+    const last = state.windows.get(to);
+    if (message && FREE_FORM.has(message.kind) && last && Date.now() - last > WINDOW_MS) {
+      return `the 24-hour window with ${to} closed at ${new Date(last + WINDOW_MS).toISOString()}: send an approved template instead`;
+    }
+    return null;
+  }
+
+  async function readJson(req) {
+    const body = await readBody(req, config.bodyLimitBytes);
+    let input;
+    try {
+      input = JSON.parse(body.toString('utf8') || '{}');
+    } catch {
+      throw new HttpError(400, 'body is not valid JSON');
+    }
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new HttpError(400, 'body must be a JSON object');
+    return input;
+  }
+
+  function sendError(res, error) {
+    const status = error instanceof ValidationError || error instanceof BroadcastError ? 400 : error instanceof GraphError ? 502 : error.status ?? 500;
+    return json(res, status, { ok: false, error: error.message, ...(error.hint ? { hint: error.hint } : {}), ...(error.body ? { graph: error.body } : {}) });
+  }
+
+  /** The team's side of a handoff: the list, taking a conversation, answering in it, giving it back. */
+  async function handleConversations(req, res, waId, action) {
+    if (!authorize(req, res)) return undefined;
+    if (!waId && req.method === 'GET') {
+      const open = [...store.handoffs.keys()].map((id) => store.handoffOf(id)).filter(Boolean);
+      return json(res, 200, { ok: true, conversations: open.map(({ waId: id, since, reason, unread, messages }) => ({ waId: id, since, reason, unread, last: messages.at(-1) ?? null })) });
+    }
+    if (!WA_ID.test(waId ?? '')) return json(res, 400, { ok: false, error: 'the number must be 6 to 15 digits' });
+    if (req.method === 'GET' && !action) {
+      const entry = store.handoffOf(waId);
+      return json(res, 200, { ok: true, waId, handedOff: Boolean(entry), conversation: entry, optedOut: store.optOuts.has(waId), session: store.session(waId) });
+    }
+    const input = await readJson(req);
+    if (action === 'handoff') {
+      return json(res, 200, { ok: true, conversation: startHandoff(waId, String(input.reason ?? 'api')) });
+    }
+    if (action === 'resume') {
+      const resumed = resumeBot(waId, 'api');
+      if (resumed && typeof input.text === 'string' && input.text.trim()) {
+        try {
+          await deliver(waId, { kind: 'text', text: input.text }, { rule: 'resume' });
+        } catch (error) {
+          return sendError(res, error);
+        }
+      }
+      return json(res, resumed ? 200 : 404, resumed ? { ok: true } : { ok: false, error: `${waId} is not handed to a person` });
+    }
+    if (action === 'reply') {
+      const message = input.message ?? { kind: 'text', text: input.text };
+      const closed = windowClosed(waId, message);
+      if (closed) return json(res, 409, { ok: false, error: closed });
+      try {
+        const sent = await deliver(waId, message, { rule: 'team' });
+        if (!store.handoffOf(waId)) startHandoff(waId, 'the team replied');
+        store.noteHandoff(waId, { from: 'team', text: summarize(message), messageId: sent.messageId }, { fromTeam: true });
+        return json(res, 200, { ok: true, messageId: sent.messageId });
+      } catch (error) {
+        return sendError(res, error);
+      }
+    }
+    return json(res, 404, { ok: false, error: `no conversation action "${action}"` });
+  }
+
+  function broadcastView(job) {
+    const delivery = { accepted: 0, sent: 0, delivered: 0, read: 0, failed: 0 };
+    const errors = {};
+    for (const messageId of job.messageIds) {
+      const record = store.statuses.get(messageId);
+      if (!record) continue;
+      delivery[record.status] = (delivery[record.status] ?? 0) + 1;
+      if (record.error?.code) errors[record.error.code] = (errors[record.error.code] ?? 0) + 1;
+    }
+    for (const failure of job.failures) errors[failure.code] = (errors[failure.code] ?? 0) + 1;
+    return {
+      id: job.id,
+      template: job.template,
+      state: job.state,
+      createdAt: job.createdAt,
+      finishedAt: job.finishedAt,
+      total: job.total,
+      queued: job.queued,
+      sent: job.messageIds.length,
+      failed: job.failures.length,
+      skipped: Object.fromEntries(Object.entries(job.skipped).map(([key, list]) => [key, list.length])),
+      delivery,
+      errors: Object.entries(errors).map(([code, count]) => ({ code: Number(code) || code, count, ...(explainError(Number(code)) ? { title: explainError(Number(code)).title, hint: explainError(Number(code)).hint } : {}) })),
+    };
+  }
+
+  let broadcastSeq = 0;
+  async function handleBroadcasts(req, res, id, action) {
+    if (!authorize(req, res)) return undefined;
+    if (req.method === 'GET' && !id) return json(res, 200, { ok: true, broadcasts: [...state.broadcasts.values()].map(broadcastView) });
+    if (req.method === 'GET') {
+      const job = state.broadcasts.get(id);
+      return job ? json(res, 200, { ok: true, broadcast: broadcastView(job) }) : json(res, 404, { ok: false, error: `no broadcast ${id}` });
+    }
+    if (id && action === 'cancel') {
+      const job = state.broadcasts.get(id);
+      if (!job) return json(res, 404, { ok: false, error: `no broadcast ${id}` });
+      if (job.state === 'running') job.state = 'cancelling';
+      return json(res, 200, { ok: true, broadcast: broadcastView(job) });
+    }
+    if (id) return json(res, 404, { ok: false, error: 'no such broadcast action' });
+
+    let plan;
+    try {
+      const input = await readJson(req);
+      plan = planBroadcast(input, { isOptedOut: (to) => store.optOuts.has(to) });
+      // Every message is built once before the first one goes, so a bad template fails the whole broadcast, not message 1,200.
+      for (const item of plan.send) buildMessage(item.to, item.message);
+      if (input.dryRun === true) {
+        return json(res, 200, {
+          ok: true,
+          dryRun: true,
+          total: plan.total,
+          queued: plan.send.length,
+          skipped: plan.skipped,
+          first: plan.send[0] ? buildMessage(plan.send[0].to, plan.send[0].message) : null,
+        });
+      }
+    } catch (error) {
+      return sendError(res, error);
+    }
+
+    broadcastSeq += 1;
+    const job = {
+      id: `b${Date.now().toString(36)}${broadcastSeq}`,
+      template: plan.send[0]?.message.name ?? '',
+      state: plan.send.length ? 'running' : 'done',
+      createdAt: new Date().toISOString(),
+      finishedAt: plan.send.length ? null : new Date().toISOString(),
+      total: plan.total,
+      queued: plan.send.length,
+      skipped: plan.skipped,
+      messageIds: [],
+      failures: [],
+    };
+    state.broadcasts.set(job.id, job);
+    while (state.broadcasts.size > 20) state.broadcasts.delete(state.broadcasts.keys().next().value);
+    log({ direction: 'system', kind: 'broadcast', text: `broadcast ${job.id}: ${job.template} to ${job.queued} of ${job.total}, ${job.total - job.queued} left out` });
+
+    job.done = (async () => {
+      for (const item of plan.send) {
+        if (job.state !== 'running') break;
+        // Someone may send STOP while the broadcast is going out.
+        if (store.optOuts.has(item.to)) {
+          job.skipped.optedOut.push(item.to);
+          continue;
+        }
+        try {
+          const sent = await deliver(item.to, item.message, { rule: `broadcast ${job.id}` });
+          job.messageIds.push(sent.messageId);
+          state.metrics.broadcastSends += 1;
+        } catch (error) {
+          job.failures.push({ to: item.to, code: error.code ?? error.status ?? error.name, error: error.message });
+        }
+      }
+      job.state = job.state === 'running' ? 'done' : 'cancelled';
+      job.finishedAt = new Date().toISOString();
+      log({ direction: 'system', kind: 'broadcast', text: `broadcast ${job.id} ${job.state}: ${job.messageIds.length} sent, ${job.failures.length} failed` });
+      forwarder.emit('broadcast', broadcastView(job));
+    })();
+    return json(res, 202, { ok: true, broadcast: broadcastView(job) });
+  }
+
+  function metricsText() {
+    const lines = [];
+    const metric = (name, help, type, samples) => {
+      lines.push(`# HELP ${name} ${help}`, `# TYPE ${name} ${type}`);
+      for (const [labels, value] of samples) lines.push(`${name}${labels} ${value}`);
+    };
+    const label = (key, value) => `{${key}="${String(value).replace(/["\\\n]/g, '_')}"}`;
+    metric('wa_messages_received_total', 'Messages received from customers, retries not counted.', 'counter', [['', state.counts.received]]);
+    metric('wa_messages_unmatched_total', 'Messages no rule or code answered.', 'counter', [['', state.counts.unmatched]]);
+    metric('wa_webhooks_rejected_total', 'Webhooks refused: bad signature, bad JSON or too large.', 'counter', [['', state.counts.rejected]]);
+    metric('wa_webhook_duplicates_total', 'Webhook retries that were recognised and not answered twice.', 'counter', [['', state.counts.duplicates]]);
+    metric('wa_messages_sent_total', 'Messages the Graph API accepted, by kind.', 'counter', Object.entries(state.metrics.sentByKind).map(([kind, n]) => [label('kind', kind), n]));
+    metric('wa_send_errors_total', 'Sends that failed, by Meta error code.', 'counter', Object.entries(state.metrics.errorsByCode).map(([code, n]) => [label('code', code), n]));
+    metric('wa_delivery_statuses_total', 'Status webhooks from Meta, by status.', 'counter', Object.entries(state.metrics.statuses).map(([status, n]) => [label('status', status), n]));
+    metric('wa_handoffs_total', 'Conversations handed to a person.', 'counter', [['', state.metrics.handoffs]]);
+    metric('wa_handoffs_open', 'Conversations a person has right now.', 'gauge', [['', [...store.handoffs.keys()].filter((id) => store.handoffOf(id)).length]]);
+    metric('wa_opt_outs_total', 'STOP messages received.', 'counter', [['', state.metrics.optOuts]]);
+    metric('wa_opted_out', 'Numbers currently opted out.', 'gauge', [['', store.optOuts.size]]);
+    metric('wa_broadcast_messages_total', 'Template messages sent by broadcasts.', 'counter', [['', state.metrics.broadcastSends]]);
+    metric('wa_forwarded_events_total', 'Events posted to WA_FORWARD_URL, by result.', 'counter', [[label('result', 'ok'), forwarder.counts.sent], [label('result', 'failed'), forwarder.counts.failed]]);
+    if (rules.businessHours) metric('wa_business_open', '1 while business_hours says the shop is open.', 'gauge', [['', isOpen(rules.businessHours, now()) ? 1 : 0]]);
+    metric('wa_uptime_seconds', 'Seconds since the app started.', 'gauge', [['', Math.round((Date.now() - state.startedAt) / 1000)]]);
+    return `${lines.join('\n')}\n`;
+  }
+
   async function handleApiSend(req, res, kind) {
     if (!authorize(req, res)) return undefined;
     const body = await readBody(req, config.bodyLimitBytes);
@@ -419,18 +710,11 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
       return json(res, 409, { ok: false, error: `${input.to} opted out with "${optedOut.keyword}" on ${optedOut.at}; they have to send START before you message them first again` });
     }
 
-    // The app only knows the 24-hour window of people who wrote to it since it started.
-    // When it knows the window is closed, it says so instead of letting Meta refuse the send.
-    const last = state.windows.get(input.to);
-    if (message && FREE_FORM.has(message.kind) && last && Date.now() - last > WINDOW_MS) {
-      return json(res, 409, {
-        ok: false,
-        error: `the 24-hour window with ${input.to} closed at ${new Date(last + WINDOW_MS).toISOString()}: send an approved template instead`,
-      });
-    }
+    const closed = windowClosed(input.to, message);
+    if (closed) return json(res, 409, { ok: false, error: closed });
 
     try {
-      const sent = await client.send(input.to, message);
+      const sent = await sendCounted(input.to, message);
       store.recordSent(sent.messageId, { to: input.to, kind: message.kind });
       if (config.mode === 'mock' && config.mockStatuses) simulateStatuses(sent.messageId, input.to);
       log({ direction: 'out', kind: 'api', to: input.to, text: summarize(message), messageId: sent.messageId, detail: outDetail(message) });
@@ -441,6 +725,12 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
       const status = error instanceof ValidationError ? 400 : error instanceof GraphError ? 502 : 500;
       return json(res, status, { ok: false, error: error.message, ...(error.hint ? { hint: error.hint } : {}), graph: error.body ?? null });
     }
+  }
+
+  function hoursView() {
+    if (!rules.businessHours) return null;
+    const at = now();
+    return { open: isOpen(rules.businessHours, at), timezone: rules.businessHours.timezone, opensNext: nextOpening(rules.businessHours, at) };
   }
 
   // What a customer's message looks like inside Meta's payload, for the mock inbound route.
@@ -681,6 +971,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
           rules: rules.length,
           uptimeMs: Date.now() - state.startedAt,
           counts: state.counts,
+          ...(rules.businessHours ? { open: isOpen(rules.businessHours, now()) } : {}),
         });
       }
 
@@ -726,6 +1017,23 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
         return await handleMockStatus(req, res);
       }
 
+      const conversation = url.pathname.match(/^\/api\/conversations(?:\/([^/]+))?(?:\/(handoff|resume|reply))?$/);
+      if (conversation && (req.method === 'GET' || (req.method === 'POST' && conversation[2]))) {
+        return await handleConversations(req, res, conversation[1], conversation[2]);
+      }
+
+      const broadcast = url.pathname.match(/^\/api\/broadcasts(?:\/([\w-]{1,40}))?(?:\/(cancel))?$/);
+      if (broadcast && (req.method === 'GET' || req.method === 'POST')) {
+        return await handleBroadcasts(req, res, broadcast[1], broadcast[2]);
+      }
+
+      if (req.method === 'GET' && url.pathname === '/metrics') {
+        if (!authorize(req, res)) return undefined;
+        const text = metricsText();
+        res.writeHead(200, { 'Content-Type': 'text/plain; version=0.0.4; charset=utf-8', 'Content-Length': Buffer.byteLength(text), 'Cache-Control': 'no-store' });
+        return res.end(text);
+      }
+
       if (req.method === 'POST' && url.pathname === '/api/messages') {
         return await handleApiSend(req, res, 'any');
       }
@@ -749,6 +1057,8 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
           counts: state.counts,
           events: state.events.slice(-80),
           statuses: Object.fromEntries([...store.statuses].slice(-80).map(([id, record]) => [id, { status: record.status, error: record.error ?? null }])),
+          handoffs: Object.fromEntries([...store.handoffs.keys()].map((id) => [id, store.handoffOf(id)]).filter(([, entry]) => entry).map(([id, entry]) => [id, { since: entry.since, reason: entry.reason, unread: entry.unread }])),
+          businessHours: hoursView(),
           graphRequests: mockGraph ? mockGraph.requests.slice(-40) : [],
         });
       }
@@ -786,10 +1096,15 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     store,
     /** The request handler, for mounting in Express, Fastify (raw body) or a node:http server of your own. */
     handle: listener,
-    /** Resolves once every webhook received so far has been answered. */
-    idle() {
-      return queue;
+    /** Resolves once every webhook received so far has been answered and its events forwarded. */
+    async idle() {
+      await queue;
+      await forwarder.idle();
     },
+    /** Hands a conversation to a person, or gives it back to the bot, from your own code. */
+    handoff: (waId, reason = 'code') => startHandoff(waId, reason),
+    resume: (waId) => resumeBot(waId, 'code'),
+    broadcasts: state.broadcasts,
     async start() {
       await new Promise((resolve, reject) => {
         server.once('error', reject);
@@ -800,7 +1115,10 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     async stop() {
       for (const timer of timers) clearTimeout(timer);
       timers.clear();
+      for (const job of state.broadcasts.values()) if (job.state === 'running') job.state = 'cancelling';
+      await Promise.all([...state.broadcasts.values()].map((job) => job.done));
       await queue;
+      await forwarder.idle();
       store.flush();
       await new Promise((resolve) => server.close(resolve));
       if (mockGraph) await mockGraph.close();

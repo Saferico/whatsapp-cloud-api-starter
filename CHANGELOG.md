@@ -2,6 +2,26 @@
 
 Every version below is on `main`, with the tests that cover it. The README's version badge points at the tag.
 
+## 1.5
+
+The day-to-day work of a shop on WhatsApp: hours, people, lists and the systems around the bot.
+
+- **Business hours:** a `business_hours` block in the rules file (time zone, ranges per day, days off), `"hours":
+  "open"` or `"closed"` on any rule, and `{{opens_next}}` / `{{opens_next_ar}}` for "we open today at 10:00". The new
+  `human-handoff-closed` rule answers after hours with the time the team is back. `ctx.isOpen` and `/health` say the same.
+- **Handing a chat to a person:** `"handoff": true` on a rule or `ctx.handoff()` in code. The bot goes quiet for that
+  customer, keeps their messages, and the team uses `GET /api/conversations`, `POST /api/conversations/:number/reply`,
+  `/resume` and `/handoff`; `WA_HANDOFF_TTL` gives the chat back if nobody answers. The inspector has a bar for it.
+- **Broadcasts:** `POST /api/broadcasts` and `npm run broadcast` send an approved template to a CSV or JSON list with
+  per-row values, skipping bad numbers, repeats, opted-out customers and rows with a missing value, with a dry run,
+  pacing, cancel, and delivery totals and Meta's reasons per broadcast.
+- **Event forwarding:** `WA_FORWARD_URL` and `WA_FORWARD_SECRET` post every message, status, handoff, opt-out and
+  broadcast as signed JSON, after the replies, with a timeout and one retry.
+- **Metrics:** `GET /metrics` in Prometheus format.
+- **Location requests:** `kind: "location_request"` and the shipped `share-location` and `location-received` rules.
+- Rule matching looks at business hours last and reuses one date formatter per time zone.
+- 17 shipped rules, 137 tests, still zero dependencies.
+
 ## 1.4
 
 What a bot needs once real customers write to it, and a way to use it inside a server you already run. Still no install step.

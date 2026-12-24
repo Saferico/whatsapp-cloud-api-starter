@@ -1,0 +1,6 @@
+to,name,order,status
+15550100001,Nour,#1042,out for delivery today
++1 555 010 0002,Omar,#1043,ready to collect
+15550100003,"Salma, Jr.",#1044,"packed, leaving tomorrow"
+15550100001,Nour,#1042,a repeat of the first line
+not-a-number,Hana,#1045,shipped

@@ -1,6 +1,6 @@
 {
   "name": "whatsapp-cloud-api-starter",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "A WhatsApp Cloud API starter with no dependencies: signed webhook, text, templates, media, buttons, lists, WhatsApp Flows with the encrypted endpoint, products and orders, contact cards, a rules file, your own code, and a local mock so it runs without a Meta app.",
   "type": "module",
   "main": "./src/index.js",
@@ -33,7 +33,8 @@
     "send-template": "node scripts/send-template.mjs",
     "architecture": "node docs/gen-architecture.mjs",
     "bench": "node scripts/bench.mjs",
-    "flow-keys": "node scripts/flow-keys.mjs"
+    "flow-keys": "node scripts/flow-keys.mjs",
+    "broadcast": "node scripts/broadcast.mjs"
   },
   "keywords": [
     "whatsapp",

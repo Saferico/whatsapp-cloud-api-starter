@@ -16,7 +16,7 @@ linked under **Sources**. Nothing here is a claim about their internals.
 | Webhook handshake and signature check, already written | **Yes**, with tests | You write it | You configure a callback URL | Not applicable | Not applicable |
 | Send call and template example, already written | **Yes**, both | Examples in the docs | Yes, through the Messaging API | Free-form sends only, no templates | Free-form sends only, no templates |
 | Rules engine in the repo | **Yes**, `config/rules.json` | No | No, you build it or use Studio | No | No |
-| Tests in the repo | **119** | Not applicable | Not applicable | Their own suite covers their library, not your bot | Their own suite covers their library, not your bot |
+| Tests in the repo | **137** | Not applicable | Not applicable | Their own suite covers their library, not your bot | Their own suite covers their library, not your bot |
 | Who hosts it | You do | Meta | Twilio | You do | You do |
 | Cost | Free, MIT | Per Meta's pricing | Per Twilio's pricing plus Meta's | Free library | Free library |
 
@@ -28,7 +28,7 @@ on GitHub returns first, checked on 22 December 2026.
 | | **whatsapp-cloud-api-starter** | whatsapp-api-js [5] | Meta's Node.js SDK [6] | fbsamples/whatsapp-api-examples [7] |
 |---|---|---|---|---|
 | What it is | A runnable bot: server, webhook, rules, mock, inspector | A TypeScript library you build a bot on | Meta's own client library | Meta's sample code |
-| Status | Maintained, v1.4 | Maintained, pushed 22 December 2026 | **Archived on 7 June 2023, read-only** | Maintained, pushed July 2026 |
+| Status | Maintained, v1.5 | Maintained, pushed 22 December 2026 | **Archived on 7 June 2023, read-only** | Maintained, pushed July 2026 |
 | Install step | **None**, clone and run | `npm install` | `npm install` | Per example |
 | Runs end to end with no Meta app | **Yes**, local mock of the Graph API | No | No | No |
 | Signature check on the raw body | **Yes**, constant time, tested | Yes, when you pass the header and the app secret | Not described in its npm page | Varies by example |
@@ -42,6 +42,11 @@ on GitHub returns first, checked on 22 December 2026.
 | Delivery status per message (sent, delivered, read, failed) | **Yes**, stored and queryable at `GET /api/messages/:id` | Parsed from the webhook; storing it is yours | No | Not described |
 | Meta's error codes explained | **Yes**, about 50 codes, English and Arabic | The raw error | The raw error | No |
 | STOP / START opt-out | **Yes**, built in, templates refused after STOP | No | No | No |
+| Business hours in the replies | **Yes**, per day, with days off and "we open today at 10:00" filled in | No | No | No |
+| Hand a chat to a person and back | **Yes**: the bot goes quiet, the team reads and answers through the API or the inspector | No | No | No |
+| Template broadcast to a list | **Yes**, from CSV or JSON, skipping STOP, repeats and bad numbers, with delivery totals | No | No | A separate sample |
+| Events to your CRM or helpdesk | **Yes**, signed JSON to `WA_FORWARD_URL` | Your code | Your code | No |
+| Prometheus metrics | **Yes**, `GET /metrics` | No | No | No |
 | State that survives a restart | **Yes**, one JSON file (`WA_STATE_FILE`) | Not applicable, it is a library | Not applicable | No |
 | Embed in an existing server | **Yes**: `app.handle` for Express and `node:http`, `createFetchHandler` for Fetch-API routes | Yes, it is a library | Yes | No |
 | TypeScript types | **Hand-written** `index.d.ts`, compiled in CI | **Yes, written in TypeScript** | Yes | No |

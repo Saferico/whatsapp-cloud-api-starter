@@ -7,13 +7,13 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-const LIMITS = { seen: 10000, windows: 10000, optOuts: 100000, statuses: 5000, sessions: 10000 };
+const LIMITS = { seen: 10000, windows: 10000, optOuts: 100000, statuses: 5000, sessions: 10000, handoffs: 10000 };
 const NAMES = Object.keys(LIMITS);
 
 // Later statuses never go back: a "delivered" that arrives after "read" is ignored.
 const STATUS_RANK = { accepted: 0, sent: 1, delivered: 2, read: 3, played: 4 };
 
-export function createStore({ path = '', saveDelayMs = 200, sessionTtlMs = 24 * 60 * 60 * 1000 } = {}) {
+export function createStore({ path = '', saveDelayMs = 200, sessionTtlMs = 24 * 60 * 60 * 1000, handoffTtlMs = 12 * 60 * 60 * 1000 } = {}) {
   const maps = Object.fromEntries(NAMES.map((name) => [name, new Map()]));
   let timer = null;
   let dirty = false;
@@ -100,6 +100,50 @@ export function createStore({ path = '', saveDelayMs = 200, sessionTtlMs = 24 * 
       const entry = maps.sessions.get(waId);
       if (entry && Date.now() - entry.updatedAt <= sessionTtlMs) return entry.data;
       return {};
+    },
+
+    /**
+     * Hands a conversation to a person: the bot stays quiet for that customer until
+     * resume(), or until handoffTtlMs passes with no word from the team.
+     */
+    handoff(waId, { reason = '' } = {}) {
+      const current = maps.handoffs.get(waId);
+      const now = new Date().toISOString();
+      const entry = current ?? { waId, since: now, reason, messages: [], unread: 0 };
+      put('handoffs', waId, { ...entry, reason: entry.reason || reason, updatedAt: Date.now() });
+      return maps.handoffs.get(waId);
+    },
+
+    /** The open handoff for a customer, or null. One that ran past its time is closed here. */
+    handoffOf(waId) {
+      const entry = maps.handoffs.get(waId);
+      if (!entry) return null;
+      if (Date.now() - entry.updatedAt > handoffTtlMs) {
+        maps.handoffs.delete(waId);
+        touch();
+        return null;
+      }
+      return entry;
+    },
+
+    /** Keeps the last 30 lines of a handed-off conversation, so a person can read it before answering. */
+    noteHandoff(waId, line, { fromTeam = false } = {}) {
+      const entry = maps.handoffs.get(waId);
+      if (!entry) return;
+      entry.messages = [...entry.messages, { at: new Date().toISOString(), ...line }].slice(-30);
+      if (fromTeam) {
+        entry.unread = 0;
+        entry.updatedAt = Date.now();
+      } else if (line.from === 'customer') {
+        entry.unread += 1;
+      }
+      put('handoffs', waId, entry);
+    },
+
+    resume(waId) {
+      const had = maps.handoffs.delete(waId);
+      if (had) touch();
+      return had;
     },
 
     saveSession(waId, data) {

@@ -102,6 +102,13 @@
   .ev .text { color: var(--text); overflow-wrap: anywhere; }
   .ev .rule { color: #8ff0b8; font: 11px/1.5 var(--mono); }
   .ev pre { margin: 6px 0 0; padding: 8px; background: #0b0f15; border: 1px solid #1c242f; border-radius: 8px; color: #9fb0c3; font: 11px/1.5 var(--mono); overflow-x: auto; }
+  .handoff { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 9px 16px; border-bottom: 1px solid var(--line); background: #2a2110; color: #ffd98a; font-size: 12.5px; }
+  .handoff[hidden] { display: none; }
+  .handoff span { flex: 1 1 220px; }
+  .handoff input { flex: 2 1 200px; background: #0b0f15; border: 1px solid #4a3a18; color: var(--text); border-radius: 8px; padding: 6px 9px; font: inherit; }
+  .handoff button { background: #3b2e12; border: 1px solid #6b5420; color: #ffd98a; border-radius: 8px; padding: 6px 10px; font: inherit; cursor: pointer; }
+  .hours-open { color: #8ff0b8; }
+  .hours-closed { color: #ffb38a; }
   .foot { padding: 9px 16px; border-top: 1px solid var(--line); color: #6c7a8c; font: 11px/1.5 var(--mono); background: var(--panel-2); }
 </style>
 </head>
@@ -114,6 +121,7 @@
     <span>v<b>{{VERSION}}</b></span>
     <span>phone_number_id <b>{{PHONE_NUMBER_ID}}</b></span>
     <span><b>{{RULE_COUNT}}</b> rules loaded</span>
+    <span id="hours"></span>
   </span>
 </header>
 
@@ -122,6 +130,12 @@
     <div class="pane-head">
       <div class="avatar">N</div>
       <div class="who">Nour <small>+1 555 010 0001 · test customer</small></div>
+    </div>
+    <div class="handoff" id="handoff" hidden>
+      <span id="handoff-text"></span>
+      <input type="text" id="team-msg" placeholder="Reply as the team…" autocomplete="off">
+      <button type="button" id="team-send">Send as team</button>
+      <button type="button" id="resume">Give back to the bot</button>
     </div>
     <div class="thread" id="thread"><div class="empty">Type a message below. It goes in as a signed webhook, exactly like Meta's.</div></div>
     <div class="chips" id="chips">
@@ -133,6 +147,8 @@
       <span class="chip">menu</span>
       <span class="chip">catalog</span>
       <span class="chip">where are you?</span>
+      <span class="chip">deliver to my address</span>
+      <span class="chip" data-type="location">📍 share my location</span>
       <span class="chip" data-type="image">📷 send a photo</span>
       <span class="chip" data-type="order">🛒 send an order</span>
       <span class="chip" data-type="flow">📝 finish a flow</span>
@@ -174,7 +190,7 @@
     if (ev.direction === 'out') {
       const tag = document.createElement('span');
       tag.className = 'tag';
-      tag.textContent = (ev.kind === 'text' ? 'rule' : ev.kind) + ' · ' + (ev.rule || 'api');
+      tag.textContent = ev.rule === 'team' ? 'a person on the team' : (ev.kind === 'text' ? 'rule' : ev.kind) + ' · ' + (ev.rule || 'api');
       el.appendChild(tag);
     }
     const body = document.createElement('div');
@@ -202,6 +218,16 @@
         button.addEventListener('click', () => inbound({ type: 'interactive', replyId: pick.id, text: pick.title, replyKind: pick.kind }));
         box.appendChild(button);
       }
+      el.appendChild(box);
+    }
+    if (ev.direction === 'out' && ev.kind === 'location_request') {
+      const box = document.createElement('div');
+      box.className = 'reply-buttons';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = '📍 Send location';
+      button.addEventListener('click', () => inbound({ type: 'location', text: 'Home' }));
+      box.appendChild(button);
       el.appendChild(box);
     }
     if (ev.detail && ev.detail.label && ev.detail.url) {
@@ -262,6 +288,8 @@
       : ev.kind === 'ignored' ? 'webhook · ignored'
       : ev.kind === 'media' ? 'code · media'
       : ev.kind === 'flow' ? 'flows · endpoint'
+      : ev.kind === 'handoff' ? 'handoff · person'
+      : ev.kind === 'broadcast' ? 'broadcast'
       : 'system';
     body.appendChild(label);
     const text = document.createElement('div');
@@ -291,6 +319,12 @@
       if (newest === lastSeq) return;
       lastSeq = newest;
       STATUSES = state.statuses || {};
+      showHandoff((state.handoffs || {})[CUSTOMER]);
+      const hours = document.getElementById('hours');
+      if (state.businessHours) {
+        hours.className = state.businessHours.open ? 'hours-open' : 'hours-closed';
+        hours.textContent = state.businessHours.open ? 'open now' : 'closed · opens ' + state.businessHours.opensNext.en;
+      }
 
       thread.innerHTML = '';
       const chat = state.events.filter((e) => e.kind === 'message' || (e.direction === 'out' && e.kind !== 'api'));
@@ -307,6 +341,23 @@
       /* the server is restarting; the next poll picks it up */
     }
   }
+
+  const CUSTOMER = '15550100001';
+  const bar = document.getElementById('handoff');
+  function showHandoff(entry) {
+    bar.hidden = !entry;
+    if (entry) document.getElementById('handoff-text').textContent = 'A person has this chat (' + (entry.reason || 'handoff') + '). The bot stays quiet.';
+  }
+  async function team(path, body) {
+    await fetch('/api/conversations/' + CUSTOMER + '/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    await poll();
+  }
+  document.getElementById('team-send').addEventListener('click', () => {
+    const box = document.getElementById('team-msg');
+    if (box.value.trim()) team('reply', { text: box.value.trim() });
+    box.value = '';
+  });
+  document.getElementById('resume').addEventListener('click', () => team('resume', {}));
 
   async function inbound(body) {
     await fetch('/mock/inbound', {
@@ -327,7 +378,7 @@
   form.addEventListener('submit', (event) => { event.preventDefault(); send(); });
   for (const chip of document.querySelectorAll('.chip')) {
     chip.addEventListener('click', () =>
-      chip.dataset.type ? inbound({ type: chip.dataset.type, caption: 'a photo from the inspector' }) : send(chip.textContent));
+      chip.dataset.type ? inbound({ type: chip.dataset.type, caption: 'a photo from the inspector', text: chip.dataset.type === 'location' ? 'Home' : undefined }) : send(chip.textContent));
   }
   poll();
   setInterval(poll, 500);

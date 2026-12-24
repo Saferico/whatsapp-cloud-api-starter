@@ -55,6 +55,26 @@ function flowKey(value) {
   }
 }
 
+/** WA_FORWARD_URL: where events are posted. Live mode wants https and a secret, except for a receiver on this machine. */
+function forwardUrl(value, secret, mode) {
+  if (!value) return '';
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new ConfigError(`WA_FORWARD_URL must be a full URL like https://example.com/hooks/whatsapp, got "${value}"`);
+  }
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (!['http:', 'https:'].includes(url.protocol)) throw new ConfigError('WA_FORWARD_URL must be http or https');
+  if (mode === 'live' && url.protocol !== 'https:' && !local) {
+    throw new ConfigError('WA_FORWARD_URL must be https in live mode: the events carry your customers\' messages');
+  }
+  if (mode === 'live' && !secret && !local) {
+    throw new ConfigError('set WA_FORWARD_SECRET with WA_FORWARD_URL, so the receiver can check that the events came from this app');
+  }
+  return url.toString();
+}
+
 /**
  * Builds the runtime config from an env-like object.
  * mode: 'mock' runs with a local fake Graph API, 'live' talks to Meta.
@@ -118,6 +138,9 @@ export function buildConfig(env = process.env, { mode } = {}) {
     optInKeywords: keywords(env.WA_OPT_IN_KEYWORDS, ['start', 'subscribe', 'اشتراك']),
     optOutReply: env.WA_OPT_OUT_REPLY ?? 'You will not get messages from us unless you write first. Send START to change your mind. / مش هتوصلك رسايل مننا غير لما تكتبلنا. ابعت START لو غيرت رأيك.',
     optInReply: env.WA_OPT_IN_REPLY ?? 'Welcome back, you will get our updates again. / أهلاً بيك تاني، هتوصلك أخبارنا من جديد.',
+    handoffTtlSeconds: positiveInt(env.WA_HANDOFF_TTL, 43200, 'WA_HANDOFF_TTL'),
+    forwardUrl: forwardUrl(env.WA_FORWARD_URL, env.WA_FORWARD_SECRET, chosen),
+    forwardSecret: env.WA_FORWARD_SECRET || '',
     mockStatuses: env.WA_MOCK_STATUSES === undefined ? null : env.WA_MOCK_STATUSES === 'true',
     // Mock mode makes its own throwaway key, so a real one is only read in live mode.
     flowPrivateKeyPem: chosen === 'live' ? flowKey(env.WA_FLOW_PRIVATE_KEY) : '',

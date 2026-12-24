@@ -4,12 +4,12 @@
 
 **Un bot de WhatsApp Cloud API que ves funcionando en un minuto: webhook, comprobación de firma, llamada de envío, una plantilla y reglas en un archivo JSON.**
 
-[![version](https://img.shields.io/badge/version-1.4.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.4.0)
+[![version](https://img.shields.io/badge/version-1.5.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.5.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-119%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-137%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
-![rules](https://img.shields.io/badge/rules-14-2ea44f)
+![rules](https://img.shields.io/badge/rules-17-2ea44f)
 
 ![El inspector: tres mensajes escritos, cada uno llegando como webhook firmado, coincidiendo con una regla, y la respuesta apareciendo como el cuerpo que recibió la llamada a Graph](docs/hero.gif)
 
@@ -38,7 +38,7 @@ Abre <http://127.0.0.1:3000> y escribe un mensaje. Node 20 o superior, sin paso 
 | --- | --- |
 | <img src="docs/screenshot-inspector.png" width="460" alt="El inspector con la conversación y el registro de eventos al lado"> | **El inspector.** `npm run mock` y escribe como el cliente. Cada mensaje llega como webhook firmado, la regla que coincidió aparece nombrada en la línea, y la respuesta del chat es el cuerpo que recibió realmente la llamada a Graph. La última línea es un webhook real sin firma, rechazado por la comprobación. |
 | <img src="docs/screenshot-template.png" width="300" alt="El registro en el envío de la plantilla, con su carga JSON"> | **Una plantilla, de principio a fin.** «order status» coincide con la regla de plantilla, y la carga que envió la aplicación es `order_update` en `en_US` con sus tres parámetros de cuerpo rellenados desde el mensaje y la regla. |
-| <img src="docs/screenshot-tests.png" width="460" alt="El final de la ejecución de pruebas: 119 correctas"> | **Las pruebas.** `npm test`: 119 pruebas sobre el handshake, la firma, el analizador, las reglas, el cliente de Graph, el simulador y el camino completo del webhook a la respuesta. Esto es el final de una ejecución real. |
+| <img src="docs/screenshot-tests.png" width="460" alt="El final de la ejecución de pruebas: 137 correctas"> | **Las pruebas.** `npm test`: 137 pruebas sobre el handshake, la firma, el analizador, las reglas, el cliente de Graph, el simulador y el camino completo del webhook a la respuesta. Esto es el final de una ejecución real. |
 | <img src="docs/screenshot-send.png" width="420" alt="Una terminal con npm run send y la carga exacta de Graph"> | **La llamada de envío.** `npm run send` en modo simulado imprime la petición exacta que la aplicación enviaría a Meta y después el id con el que respondió la API. No se envía nada a ningún sitio. |
 
 ## Qué incluye
@@ -48,7 +48,7 @@ Abre <http://127.0.0.1:3000> y escribe un mensaje. Node 20 o superior, sin paso 
 | 🔌 | **Las dos mitades del webhook** | `GET /webhook` responde al handshake de verify-token con el challenge; `POST /webhook` verifica `X-Hub-Signature-256` como HMAC del cuerpo en bruto, comparado en tiempo constante. |
 | ✍️ | **Una llamada de envío** | `POST /api/send` y `npm run send` para texto libre, con la ventana de 24 horas explicada donde importa. |
 | 📨 | **Un ejemplo de plantilla** | `order_update` con tres parámetros de cuerpo: como respuesta de una regla, por `POST /api/send-template` y desde `npm run send-template`. |
-| 🧠 | **Reglas en un archivo JSON** | `config/rules.json`: 14 reglas, gana la primera coincidencia, `contains_any`, `equals_any`, `starts_with`, `regex` y `always`, filtradas por tipo de mensaje, con marcadores tipo `{{first_name}}`. Un archivo roto se rechaza con el nombre de la regla y el motivo. |
+| 🧠 | **Reglas en un archivo JSON** | `config/rules.json`: 17 reglas, gana la primera coincidencia, `contains_any`, `equals_any`, `starts_with`, `regex` y `always`, filtradas por tipo de mensaje, con marcadores tipo `{{first_name}}`. Un archivo roto se rechaza con el nombre de la regla y el motivo. |
 | 🧪 | **Un simulador local de la Graph API** | `src/mock-graph.js` responde a `POST /{version}/{phone-number-id}/messages` como lo hace Meta, así que todo el camino de envío funciona sin app de Meta, sin token y sin número de teléfono. |
 | 🖥️ | **Un inspector** | Una página de desarrollo que lee el registro de eventos de la propia aplicación: webhook entrante, regla que coincidió, llamada saliente a Graph y su carga. |
 | 🔁 | **Seguro ante reintentos** | Meta reintenta los webhooks; un id de mensaje se responde una vez y se recuerda diez minutos (`WA_DEDUPE_TTL`). |
@@ -67,6 +67,12 @@ Abre <http://127.0.0.1:3000> y escribe un mensaje. Node 20 o superior, sin paso 
 | 🗣️ | **Sesiones para conversaciones por pasos** | `ctx.session` en `onMessage` es un objeto por cliente que se guarda tras cada mensaje y caduca tras `WA_SESSION_TTL` segundos (un día por defecto); `ctx.endSession()` lo borra. |
 | 🚦 | **Envíos espaciados bajo el límite de Meta** | `WA_MAX_SENDS_PER_SECOND` (20 en modo real) espacia las llamadas para que una ráfaga no choque con el límite de Meta, y el reintento cubre también los códigos 2 y 131016, que Meta documenta como temporales. |
 | 📦 | **Una biblioteca, con tipos** | `npm install github:Saferico/whatsapp-cloud-api-starter` y luego `import { createApp } from 'whatsapp-cloud-api-starter'`. `app.handle` monta el bot en Express o cualquier servidor `node:http`, `createFetchHandler(app)` responde una ruta Fetch API como un route handler de Next.js, e `index.d.ts` trae tipos TypeScript escritos a mano que la CI compila contra uso real. Ejemplos en `examples/express.mjs` y `examples/nextjs-route.mjs`. |
+| 🕘 | **Horario comercial en las reglas** | Un bloque `business_hours` en `config/rules.json` (zona horaria, horas por día, días cerrados) y `"hours": "closed"` u `"open"` en cualquier regla. `{{opens_next}}` y `{{opens_next_ar}}` rellenan "today at 10:00" o "السبت الساعة 10:00", así la regla incluida para fuera de horario le dice al cliente cuándo vuelve el equipo. |
+| 🙋 | **Pasar la conversación a una persona** | `"handoff": true` en una regla, o `ctx.handoff()` en tu código, pasa la conversación al equipo: el bot se calla, cada mensaje se guarda y `GET /api/conversations` lista quién espera y qué escribió. El equipo responde con `POST /api/conversations/:number/reply` y la devuelve con `/resume`, o el bot la recupera tras `WA_HANDOFF_TTL`. El inspector tiene los mismos botones y STOP sigue funcionando. |
+| 📣 | **Difusiones desde un CSV** | `npm run broadcast -- --csv list.csv --template order_update --param "{{name}}"`, o `POST /api/broadcasts`: una plantilla aprobada por fila, con los valores de esa fila. Números malos, repetidos, quien envió STOP y filas con una columna vacía quedan fuera y se cuentan; cada mensaje se construye antes de enviar el primero; los envíos se espacian; `--dry-run` muestra el primer mensaje sin enviar nada. `GET /api/broadcasts/:id` da enviados, entregados, leídos y fallidos con los motivos de Meta. |
+| 🔗 | **Eventos reenviados a tus sistemas** | `WA_FORWARD_URL` recibe cada mensaje, estado de entrega, traspaso, baja y difusión terminada en JSON, firmado en `X-Starter-Signature` con `WA_FORWARD_SECRET`, después de las respuestas, con tiempo límite y un reintento, para que un CRM lento nunca retrase a un cliente. |
+| 📈 | **Métricas** | `GET /metrics` en formato Prometheus: mensajes recibidos, envíos por tipo, errores por código de Meta, estados de entrega, traspasos abiertos, bajas, envíos de difusión, resultados del reenvío y si la tienda está abierta. Detrás de `ADMIN_TOKEN`, como el resto de la API. |
+| 📍 | **Pedir la ubicación** | `kind: "location_request"` muestra el botón "Enviar ubicación" de WhatsApp; la regla incluida `share-location` lo usa para cotizar el envío y `location-received` responde al pin. |
 | ⚙️ | **Sin dependencias** | `node:http`, `node:crypto`, `node:test`. `package.json` tiene `dependencies` y `devDependencies` vacías. |
 
 ## Números medidos
@@ -75,13 +81,13 @@ Cada número de abajo se midió sobre este árbol, en la máquina indicada bajo 
 
 | Qué | Número | Cómo se midió |
 | --- | --- | --- |
-| Suite de pruebas | **119 pruebas, 1,77 s** | `npm test`, el tiempo del propio ejecutor de pruebas de Node |
-| Arranque en frío hasta el primer `200` | **139,7 ms** (mediana de 5) | `node src/server.js --mock` en un proceso nuevo, consultando `/health` cada 2 ms; las cinco ejecuciones fueron 169,7, 139,7, 196,0, 113,4 y 134,6 ms |
-| Del webhook a la respuesta enviada | **2,3 ms** (mediana de 20) | un `POST /webhook` firmado sobre localhost, medido hasta que vuelve la respuesta, con la respuesta pasando por el simulador de Graph |
-| Coincidencia de reglas | **6,5 µs por mensaje** | `matchRule` sobre las 14 reglas incluidas, 1.000 mensajes, una pasada |
-| Reglas | **14** | contadas en `config/rules.json` |
+| Suite de pruebas | **137 pruebas, 1,92 s** | `npm test`, el tiempo del propio ejecutor de pruebas de Node |
+| Arranque en frío hasta el primer `200` | **177,7 ms** (mediana de 5) | `node src/server.js --mock` en un proceso nuevo, consultando `/health` cada 2 ms; las cinco ejecuciones fueron 159,4, 162,6, 220,1, 183,3 y 177,7 ms |
+| Del webhook a la respuesta enviada | **2,7 ms** (mediana de 20) | un `POST /webhook` firmado sobre localhost, medido hasta que vuelve la respuesta, con la respuesta pasando por el simulador de Graph |
+| Coincidencia de reglas | **8,9 µs por mensaje** | `matchRule` sobre las 17 reglas incluidas, 1.000 mensajes, una pasada |
+| Reglas | **17** | contadas en `config/rules.json` |
 | Idiomas | **7** archivos README, y reglas que coinciden con texto árabe e inglés | los archivos de este repositorio |
-| Código | **3.481 líneas** en `src/` (JS y la página del inspector), 1.832 de pruebas | `cat src/*.js src/*.html \| wc -l` y `cat test/*.js \| wc -l` |
+| Código | **4.298 líneas** en `src/` (JS y la página del inspector), 2.217 de pruebas | `cat src/*.js src/*.html \| wc -l` y `cat test/*.js \| wc -l` |
 | Dependencias en ejecución | **0** | `package.json` no tiene `dependencies` ni `devDependencies`; no hay paso de instalación |
 
 Máquina: 4 vCPU Intel Xeon 2.30 GHz, 16 GB de RAM, Linux 6.18, Node 22.24.0. Las cifras de latencia son de localhost contra el simulador: por internet, el viaje de ida y vuelta hasta Meta las supera en dos o tres órdenes de magnitud.
@@ -98,10 +104,13 @@ flowchart TD
   subgraph src["src"]
     src_adapters_js["adapters.js"]
     src_app_js["app.js"]
+    src_broadcast_js["broadcast.js"]
     src_config_js["config.js"]
     src_env_js["env.js"]
     src_errors_js["errors.js"]
     src_flows_js["flows.js"]
+    src_forward_js["forward.js"]
+    src_hours_js["hours.js"]
     src_index_js["index.js"]
     src_inspector_html["inspector.html"]
     src_inspector_js["inspector.js"]
@@ -115,13 +124,17 @@ flowchart TD
   end
   subgraph scripts["scripts"]
     scripts_bench_mjs["bench.mjs"]
+    scripts_broadcast_mjs["broadcast.mjs"]
     scripts_flow_keys_mjs["flow-keys.mjs"]
     scripts_send_template_mjs["send-template.mjs"]
     scripts_send_mjs["send.mjs"]
   end
   src_app_js --> src_adapters_js
+  src_app_js --> src_broadcast_js
   src_app_js --> src_errors_js
   src_app_js --> src_flows_js
+  src_app_js --> src_forward_js
+  src_app_js --> src_hours_js
   src_app_js --> src_inspector_js
   src_app_js --> src_messages_js
   src_app_js --> src_mock_graph_js
@@ -133,26 +146,32 @@ flowchart TD
   src_config_js --> src_whatsapp_js
   src_index_js --> src_adapters_js
   src_index_js --> src_app_js
+  src_index_js --> src_broadcast_js
   src_index_js --> src_config_js
   src_index_js --> src_env_js
   src_index_js --> src_errors_js
   src_index_js --> src_flows_js
+  src_index_js --> src_forward_js
+  src_index_js --> src_hours_js
   src_index_js --> src_messages_js
   src_index_js --> src_mock_graph_js
   src_index_js --> src_rules_js
   src_index_js --> src_store_js
   src_index_js --> src_webhook_js
   src_index_js --> src_whatsapp_js
+  src_rules_js --> src_hours_js
   src_rules_js --> src_messages_js
   src_server_js --> src_app_js
   src_server_js --> src_config_js
   src_server_js --> src_env_js
+  src_server_js --> src_hours_js
   src_whatsapp_js --> src_errors_js
   src_whatsapp_js --> src_messages_js
   scripts_bench_mjs --> src_app_js
   scripts_bench_mjs --> src_config_js
   scripts_bench_mjs --> src_rules_js
   scripts_bench_mjs --> src_webhook_js
+  scripts_broadcast_mjs --> src_env_js
   scripts_flow_keys_mjs --> src_config_js
   scripts_flow_keys_mjs --> src_env_js
   scripts_flow_keys_mjs --> src_flows_js
@@ -202,6 +221,7 @@ Un elemento marcado está en esta versión, con sus pruebas; uno sin marcar no s
 - [x] Una segunda forma de plantilla con parámetro de cabecera y botón de URL (1.3)
 - [x] Estado que sobrevive a un reinicio: duplicados, ventanas de 24 horas, bajas, sesiones y estado de entrega en un archivo JSON (1.4)
 - [x] Uso como biblioteca, con tipos TypeScript y adaptadores para Express y rutas Fetch API (1.4)
+- [x] Horario comercial, pasar la conversación a una persona, difusiones desde CSV, reenvío de eventos y métricas (1.5)
 - [ ] Un almacén SQLite o Redis para varias instancias de la app
 - [ ] Un camino `docker compose up` que termine TLS delante de la aplicación
 - [x] Reglas que lean de un pequeño menú de respuestas y no solo coincidan texto (1.2)
@@ -211,7 +231,7 @@ Una guía más larga, con un ejemplo trabajado, preguntas frecuentes y resoluci�
 ## Contribuir
 
 ```bash
-npm test          # 119 pruebas, unos dos segundos
+npm test          # 137 pruebas, unos dos segundos
 npm run mock      # la aplicación y el inspector en http://127.0.0.1:3000
 npm run bench     # volver a medir los números de este archivo
 ```

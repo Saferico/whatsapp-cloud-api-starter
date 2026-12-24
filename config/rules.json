@@ -1,4 +1,19 @@
 {
+  "business_hours": {
+    "timezone": "Africa/Cairo",
+    "week": {
+      "sat": "10:00-22:00",
+      "sun": "10:00-22:00",
+      "mon": "10:00-22:00",
+      "tue": "10:00-22:00",
+      "wed": "10:00-22:00",
+      "thu": "10:00-22:00",
+      "fri": "14:00-22:00"
+    },
+    "closed_on": [
+      "2027-01-07"
+    ]
+  },
   "rules": [
     {
       "name": "greeting",
@@ -137,6 +152,28 @@
       }
     },
     {
+      "name": "share-location",
+      "description": "The customer wants a delivery quote: ask for their location with WhatsApp's own button.",
+      "match": {
+        "type": [
+          "text"
+        ],
+        "contains_any": [
+          "my location",
+          "my address",
+          "deliver to me",
+          "deliver to my",
+          "موقعي",
+          "عنواني",
+          "لوكيشن"
+        ]
+      },
+      "reply": {
+        "kind": "location_request",
+        "text": "Send us your location and we will tell you the delivery fee and the day. / ابعتلنا موقعك ونقولك سعر التوصيل والمعاد."
+      }
+    },
+    {
       "name": "store-location",
       "description": "Where the shop is, sent as a map pin.",
       "match": {
@@ -245,6 +282,34 @@
       }
     },
     {
+      "name": "human-handoff-closed",
+      "description": "A person asked for a person while the shop is closed: say when the team is back, and hand the chat over anyway.",
+      "handoff": true,
+      "match": {
+        "type": [
+          "text",
+          "interactive"
+        ],
+        "contains_any": [
+          "human",
+          "agent",
+          "person",
+          "representative",
+          "موظف",
+          "حد بشري",
+          "انسان"
+        ],
+        "id_any": [
+          "human"
+        ],
+        "hours": "closed"
+      },
+      "reply": {
+        "kind": "text",
+        "text": "The team is offline right now and back {{opens_next}} (Cairo time). Your message is saved, and a person will answer here then. / الفريق مش موجود دلوقتي وراجع {{opens_next_ar}} بتوقيت القاهرة. رسالتك محفوظة وهيرد عليك حد هنا."
+      }
+    },
+    {
       "name": "human-handoff",
       "description": "A person asked for a person.",
       "match": {
@@ -267,8 +332,9 @@
       },
       "reply": {
         "kind": "text",
-        "text": "Of course. I have asked the team to pick this up, and someone will reply here within the hour."
-      }
+        "text": "Of course. I have passed this to the team, and a person will reply here. I will stay out of the way until they are done."
+      },
+      "handoff": true
     },
     {
       "name": "shop-contact",
@@ -341,6 +407,21 @@
       "reply": {
         "kind": "text",
         "text": "Thanks {{first_name}}, we have your answers. Someone from the team will confirm by message today."
+      }
+    },
+    {
+      "name": "location-received",
+      "description": "A shared location, answered with the delivery promise.",
+      "match": {
+        "type": [
+          "location"
+        ],
+        "always": true
+      },
+      "reply": {
+        "kind": "text",
+        "text": "Thanks {{first_name}}, we have your location. Delivery there is next day in Alexandria and Cairo, 2-3 days elsewhere; a person will confirm the fee here.",
+        "quote": true
       }
     },
     {

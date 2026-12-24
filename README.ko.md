@@ -4,12 +4,12 @@
 
 **1분 안에 동작하는 모습을 볼 수 있는 WhatsApp Cloud API 봇: webhook, 서명 검증, 전송 호출, 템플릿 하나, 그리고 JSON 파일에 적은 규칙.**
 
-[![version](https://img.shields.io/badge/version-1.4.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.4.0)
+[![version](https://img.shields.io/badge/version-1.5.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.5.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-119%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-137%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
-![rules](https://img.shields.io/badge/rules-14-2ea44f)
+![rules](https://img.shields.io/badge/rules-17-2ea44f)
 
 ![인스펙터: 메시지 세 개를 입력하면 각각 서명된 webhook으로 도착하고, 규칙과 일치하며, 답장이 Graph 호출이 실제로 받은 본문으로 나타난다](docs/hero.gif)
 
@@ -38,7 +38,7 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 | --- | --- |
 | <img src="docs/screenshot-inspector.png" width="460" alt="대화와 이벤트 로그가 나란히 있는 인스펙터"> | **인스펙터.** `npm run mock`을 실행하고 고객처럼 입력합니다. 각 메시지는 서명된 webhook으로 도착하고, 일치한 규칙이 그 줄에 표시되며, 채팅에 보이는 답장은 Graph 호출이 실제로 받은 본문입니다. 마지막 줄은 서명이 없는 실제 webhook이고 서명 검증에서 거절된 것입니다. |
 | <img src="docs/screenshot-template.png" width="300" alt="템플릿 전송 지점의 이벤트 로그와 JSON 페이로드"> | **템플릿을 처음부터 끝까지.** "order status"가 템플릿 규칙과 일치하고, 앱이 보낸 페이로드는 `en_US`의 `order_update`이며 본문 매개변수 세 개가 메시지와 규칙에서 채워집니다. |
-| <img src="docs/screenshot-tests.png" width="460" alt="테스트 실행 끝: 119개 통과"> | **테스트.** `npm test`: 핸드셰이크, 서명, 파서, 규칙, Graph 클라이언트, 모형, 그리고 webhook에서 답장까지의 전체 경로를 다루는 119개. 실제 실행의 마지막 화면입니다. |
+| <img src="docs/screenshot-tests.png" width="460" alt="테스트 실행 끝: 137개 통과"> | **테스트.** `npm test`: 핸드셰이크, 서명, 파서, 규칙, Graph 클라이언트, 모형, 그리고 webhook에서 답장까지의 전체 경로를 다루는 137개. 실제 실행의 마지막 화면입니다. |
 | <img src="docs/screenshot-send.png" width="420" alt="npm run send와 정확한 Graph 페이로드를 보여 주는 터미널"> | **전송 호출.** 모형 모드의 `npm run send`는 앱이 Meta로 보낼 정확한 요청과 API가 돌려준 id를 출력합니다. 어디로도 전송되지 않습니다. |
 
 ## 무엇이 들어 있나
@@ -48,7 +48,7 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 | 🔌 | **webhook의 양쪽** | `GET /webhook`은 Meta의 verify-token 핸드셰이크에 challenge로 응답합니다. `POST /webhook`은 원본 본문의 HMAC으로 `X-Hub-Signature-256`을 검증하고 상수 시간에 비교합니다. |
 | ✍️ | **전송 호출** | 자유 형식 텍스트를 위한 `POST /api/send`와 `npm run send`. 24시간 창은 필요한 곳에서 설명합니다. |
 | 📨 | **템플릿 예제 하나** | 본문 매개변수 세 개를 가진 `order_update`: 규칙 답장으로, `POST /api/send-template`으로, 그리고 `npm run send-template`으로. |
-| 🧠 | **JSON 파일의 규칙** | `config/rules.json`: 규칙 14개, 먼저 일치하는 것이 이김, `contains_any`·`equals_any`·`starts_with`·`regex`·`always`, 메시지 유형으로 필터, `{{first_name}}` 형식 자리표시자. 잘못된 파일은 규칙 이름과 이유를 붙여 거절됩니다. |
+| 🧠 | **JSON 파일의 규칙** | `config/rules.json`: 규칙 17개, 먼저 일치하는 것이 이김, `contains_any`·`equals_any`·`starts_with`·`regex`·`always`, 메시지 유형으로 필터, `{{first_name}}` 형식 자리표시자. 잘못된 파일은 규칙 이름과 이유를 붙여 거절됩니다. |
 | 🧪 | **Graph API 로컬 모형** | `src/mock-graph.js`가 `POST /{version}/{phone-number-id}/messages`에 Meta와 같은 모양으로 응답하므로, 전송 경로 전체가 Meta 앱도 토큰도 전화번호도 없이 동작합니다. |
 | 🖥️ | **인스펙터** | 앱 자체의 이벤트 로그를 읽는 개발용 페이지: 들어온 webhook, 일치한 규칙, 나간 Graph 호출과 그 페이로드. |
 | 🔁 | **재시도에 안전** | Meta는 webhook을 다시 보냅니다. 메시지 id에는 한 번만 답하고 10분 동안 기억합니다(`WA_DEDUPE_TTL`). |
@@ -67,6 +67,12 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 | 🗣️ | **단계가 있는 대화를 위한 세션** | `onMessage`의 `ctx.session`은 고객별 객체로, 메시지마다 저장되고 `WA_SESSION_TTL`초(기본 하루) 뒤 만료됩니다. `ctx.endSession()`으로 지웁니다. |
 | 🚦 | **Meta 한도에 맞춘 전송 속도** | `WA_MAX_SENDS_PER_SECOND`(실제 모드에서 20)가 호출 간격을 벌려 한꺼번에 보내도 Meta의 처리량 한도에 걸리지 않으며, 재시도는 Meta가 일시적이라고 문서화한 코드 2와 131016도 포함합니다. |
 | 📦 | **타입이 있는 라이브러리** | `npm install github:Saferico/whatsapp-cloud-api-starter` 후 `import { createApp } from 'whatsapp-cloud-api-starter'`. `app.handle`로 Express나 어떤 `node:http` 서버에도 봇을 붙이고, `createFetchHandler(app)`는 Next.js route handler 같은 Fetch API 경로에 답합니다. `index.d.ts`는 손으로 쓴 TypeScript 타입이며 CI가 실제 사용 코드로 컴파일합니다. 예제는 `examples/express.mjs`와 `examples/nextjs-route.mjs`. |
+| 🕘 | **규칙 안의 영업시간** | `config/rules.json`의 `business_hours`(시간대, 요일별 시간, 휴무일)와 어떤 규칙에든 붙일 수 있는 `"hours": "closed"`/`"open"`. `{{opens_next}}`와 `{{opens_next_ar}}`에 "today at 10:00"이나 "السبت الساعة 10:00"이 들어가므로, 포함된 영업시간 외 규칙이 팀이 언제 돌아오는지 고객에게 알려 줍니다. |
+| 🙋 | **대화를 사람에게 넘기기** | 규칙에 `"handoff": true`, 또는 코드에서 `ctx.handoff()`로 대화를 팀에 넘깁니다. 봇은 조용해지고 메시지는 모두 남으며, `GET /api/conversations`로 누가 기다리고 무엇을 썼는지 봅니다. 팀은 `POST /api/conversations/:number/reply`로 답하고 `/resume`으로 돌려주거나, `WA_HANDOFF_TTL` 뒤에 봇이 다시 맡습니다. 인스펙터에도 같은 버튼이 있고 STOP은 계속 동작합니다. |
+| 📣 | **CSV로 일괄 발송** | `npm run broadcast -- --csv list.csv --template order_update --param "{{name}}"` 또는 `POST /api/broadcasts`: 승인된 템플릿을 행마다 한 통씩, 그 행의 값으로 보냅니다. 잘못된 번호, 중복, STOP을 보낸 사람, 빈 열이 있는 행은 빼고 셉니다. 첫 통을 보내기 전에 모든 메시지를 만들어 보고, 전송 속도를 조절하며, `--dry-run`은 첫 메시지만 보여 주고 아무것도 보내지 않습니다. `GET /api/broadcasts/:id`는 전송·전달·읽음·실패 수를 Meta의 이유와 함께 줍니다. |
+| 🔗 | **이벤트를 내 시스템으로 전달** | `WA_FORWARD_URL`이 모든 메시지, 전달 상태, 인계, 수신 거부, 끝난 일괄 발송을 JSON으로 받습니다. `WA_FORWARD_SECRET`으로 `X-Starter-Signature`에 서명하고, 답장 뒤에, 시간 제한과 한 번의 재시도를 두고 보내므로 느린 CRM이 고객을 기다리게 하지 않습니다. |
+| 📈 | **지표** | Prometheus 형식의 `GET /metrics`: 받은 메시지, 종류별 전송, Meta 코드별 전송 오류, 전달 상태, 진행 중인 인계, 수신 거부, 일괄 발송 수, 전달 결과, 영업 중 여부. 나머지 API처럼 `ADMIN_TOKEN` 뒤에 있습니다. |
+| 📍 | **위치 요청** | `kind: "location_request"`는 WhatsApp의 "위치 보내기" 버튼을 보여 줍니다. 포함된 `share-location` 규칙이 배송 견적에 쓰고 `location-received`가 받은 위치에 답합니다. |
 | ⚙️ | **의존성 없음** | `node:http`, `node:crypto`, `node:test`. `package.json`의 `dependencies`와 `devDependencies`는 비어 있습니다. |
 
 ## 측정한 숫자
@@ -75,13 +81,13 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 
 | 항목 | 숫자 | 측정 방법 |
 | --- | --- | --- |
-| 테스트 스위트 | **119개, 1.77초** | `npm test`, Node 테스트 러너 자체의 시간 |
-| 콜드 스타트부터 첫 `200`까지 | **139.7 ms** (5회 중앙값) | 새 프로세스에서 `node src/server.js --mock`을 띄우고 `/health`를 2 ms마다 조회. 5회는 169.7, 139.7, 196.0, 113.4, 134.6 ms |
-| webhook 수신부터 답장 전송까지 | **2.3 ms** (20회 중앙값) | localhost에서 서명된 `POST /webhook`을 보내고 응답이 돌아올 때까지 측정. 답장은 모형 Graph를 거칩니다 |
-| 규칙 일치 | **메시지당 6.5 µs** | 포함된 규칙 14개에 `matchRule`을 1000개 메시지로 한 번 실행 |
-| 규칙 수 | **14** | `config/rules.json`에서 센 값 |
+| 테스트 스위트 | **137개, 1.92초** | `npm test`, Node 테스트 러너 자체의 시간 |
+| 콜드 스타트부터 첫 `200`까지 | **177.7 ms** (5회 중앙값) | 새 프로세스에서 `node src/server.js --mock`을 띄우고 `/health`를 2 ms마다 조회. 5회는 159.4, 162.6, 220.1, 183.3, 177.7 ms |
+| webhook 수신부터 답장 전송까지 | **2.7 ms** (20회 중앙값) | localhost에서 서명된 `POST /webhook`을 보내고 응답이 돌아올 때까지 측정. 답장은 모형 Graph를 거칩니다 |
+| 규칙 일치 | **메시지당 8.9 µs** | 포함된 규칙 17개에 `matchRule`을 1000개 메시지로 한 번 실행 |
+| 규칙 수 | **17** | `config/rules.json`에서 센 값 |
 | 언어 | **README 7개**, 규칙은 아랍어와 영어 텍스트에 일치 | 이 저장소의 파일 |
-| 코드 | `src/` **3481줄**(JS와 인스펙터 페이지), 테스트 1832줄 | `cat src/*.js src/*.html \| wc -l`, `cat test/*.js \| wc -l` |
+| 코드 | `src/` **4298줄**(JS와 인스펙터 페이지), 테스트 2217줄 | `cat src/*.js src/*.html \| wc -l`, `cat test/*.js \| wc -l` |
 | 실행 시 의존성 | **0** | `package.json`에 `dependencies`도 `devDependencies`도 없고 설치 단계도 없음 |
 
 장비: Intel Xeon 2.30 GHz 4 vCPU, 16 GB RAM, Linux 6.18, Node 22.24.0. 지연 수치는 모형을 상대로 한 localhost 수치입니다. 인터넷에서는 Meta까지의 왕복이 두세 자릿수 더 큽니다.
@@ -98,10 +104,13 @@ flowchart TD
   subgraph src["src"]
     src_adapters_js["adapters.js"]
     src_app_js["app.js"]
+    src_broadcast_js["broadcast.js"]
     src_config_js["config.js"]
     src_env_js["env.js"]
     src_errors_js["errors.js"]
     src_flows_js["flows.js"]
+    src_forward_js["forward.js"]
+    src_hours_js["hours.js"]
     src_index_js["index.js"]
     src_inspector_html["inspector.html"]
     src_inspector_js["inspector.js"]
@@ -115,13 +124,17 @@ flowchart TD
   end
   subgraph scripts["scripts"]
     scripts_bench_mjs["bench.mjs"]
+    scripts_broadcast_mjs["broadcast.mjs"]
     scripts_flow_keys_mjs["flow-keys.mjs"]
     scripts_send_template_mjs["send-template.mjs"]
     scripts_send_mjs["send.mjs"]
   end
   src_app_js --> src_adapters_js
+  src_app_js --> src_broadcast_js
   src_app_js --> src_errors_js
   src_app_js --> src_flows_js
+  src_app_js --> src_forward_js
+  src_app_js --> src_hours_js
   src_app_js --> src_inspector_js
   src_app_js --> src_messages_js
   src_app_js --> src_mock_graph_js
@@ -133,26 +146,32 @@ flowchart TD
   src_config_js --> src_whatsapp_js
   src_index_js --> src_adapters_js
   src_index_js --> src_app_js
+  src_index_js --> src_broadcast_js
   src_index_js --> src_config_js
   src_index_js --> src_env_js
   src_index_js --> src_errors_js
   src_index_js --> src_flows_js
+  src_index_js --> src_forward_js
+  src_index_js --> src_hours_js
   src_index_js --> src_messages_js
   src_index_js --> src_mock_graph_js
   src_index_js --> src_rules_js
   src_index_js --> src_store_js
   src_index_js --> src_webhook_js
   src_index_js --> src_whatsapp_js
+  src_rules_js --> src_hours_js
   src_rules_js --> src_messages_js
   src_server_js --> src_app_js
   src_server_js --> src_config_js
   src_server_js --> src_env_js
+  src_server_js --> src_hours_js
   src_whatsapp_js --> src_errors_js
   src_whatsapp_js --> src_messages_js
   scripts_bench_mjs --> src_app_js
   scripts_bench_mjs --> src_config_js
   scripts_bench_mjs --> src_rules_js
   scripts_bench_mjs --> src_webhook_js
+  scripts_broadcast_mjs --> src_env_js
   scripts_flow_keys_mjs --> src_config_js
   scripts_flow_keys_mjs --> src_env_js
   scripts_flow_keys_mjs --> src_flows_js
@@ -202,6 +221,7 @@ flowchart TD
 - [x] 헤더 매개변수와 URL 버튼이 있는 두 번째 템플릿 형태 (1.3)
 - [x] 재시작 후에도 남는 상태: 중복, 24시간 창, 수신 거부, 세션, 전달 상태를 JSON 파일 하나에 (1.4)
 - [x] 라이브러리로 사용, TypeScript 타입과 Express·Fetch API 경로용 어댑터 (1.4)
+- [x] 영업시간, 사람에게 인계, CSV 일괄 발송, 이벤트 전달, 지표 (1.5)
 - [ ] 여러 인스턴스를 위한 SQLite 또는 Redis 저장소
 - [ ] 앱 앞에서 TLS를 종료하는 `docker compose up` 경로
 - [x] 텍스트 일치만이 아니라 작은 답장 메뉴에서 읽는 규칙 (1.2)
@@ -211,7 +231,7 @@ flowchart TD
 ## 기여
 
 ```bash
-npm test          # 119개, 약 2초
+npm test          # 137개, 약 2초
 npm run mock      # 앱과 인스펙터가 http://127.0.0.1:3000
 npm run bench     # 이 README의 숫자를 다시 측정
 ```

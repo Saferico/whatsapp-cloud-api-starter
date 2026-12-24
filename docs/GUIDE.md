@@ -277,6 +277,75 @@ All of this lives in memory unless `WA_STATE_FILE` is set. With `WA_STATE_FILE=d
 app stops, through a temporary file and a rename, with permissions for the owner only. A file that does not parse stops
 the app at start-up with the path in the error, rather than silently starting empty.
 
+## Business hours
+
+Add a `business_hours` block to the rules file and mark any rule with `"hours": "closed"` or `"hours": "open"`:
+
+```json
+"business_hours": {
+  "timezone": "Africa/Cairo",
+  "week": { "sat": "10:00-22:00", "sun": "10:00-22:00", "fri": "14:00-22:00", "mon": "09:00-13:00, 16:00-21:00" },
+  "closed_on": ["2027-01-07"]
+}
+```
+
+A day that is not listed is closed, and a range cannot cross midnight (write the part after midnight on the next day).
+A rule with `"hours"` matches only when the shop is open or closed at that moment, in the shop's own time zone, and its
+reply can say when the team is back with `{{opens_next}}` ("today at 10:00", "tomorrow at 14:00", "Sat at 10:00") or
+`{{opens_next_ar}}` in Arabic. The shipped `human-handoff-closed` rule does exactly that. In your own code, `ctx.isOpen`
+says the same thing, and `GET /health` carries `open`.
+
+## Handing a chat to a person
+
+Put `"handoff": true` on a rule, or call `ctx.handoff('reason')` in `onMessage`. After the reply goes out, the
+conversation belongs to the team: the bot answers nothing else from that customer, every message is kept with the
+conversation, and STOP still works.
+
+```bash
+curl -s -H "Authorization: Bearer $ADMIN_TOKEN" http://127.0.0.1:3000/api/conversations
+curl -s -H "Authorization: Bearer $ADMIN_TOKEN" -d '{"text":"Hi, Sara here."}' http://127.0.0.1:3000/api/conversations/15551234567/reply
+curl -s -H "Authorization: Bearer $ADMIN_TOKEN" -d '{"text":"Anything else, just ask."}' http://127.0.0.1:3000/api/conversations/15551234567/resume
+```
+
+The list shows who is waiting, since when, why, and how many messages nobody on the team has read. A reply goes out
+through the same checks as any send, including the 24-hour window. `/resume` gives the chat back to the bot, with an
+optional last message; if the team says nothing for `WA_HANDOFF_TTL` seconds (12 hours by default), the bot takes it
+back by itself. `POST /api/conversations/:number/handoff` takes a chat without a rule. In mock mode the inspector shows
+a bar with the same three actions.
+
+## Broadcasts
+
+A broadcast sends one approved template to each row of a list, with that row's values in the parameters:
+
+```bash
+npm run broadcast -- --csv examples/broadcast.csv --template order_update \
+  --param "{{name}}" --param "{{order}}" --param "{{status}}" --dry-run
+```
+
+The CSV needs a `to` column; every other column can be used as `{{column}}`. Numbers like `+20 100 123 4567` are
+cleaned up. Before anything is sent the list is checked, and bad numbers, repeats, anyone who sent STOP and rows that
+leave a parameter empty are left out and counted. Every message is built before the first one goes, so a template
+Meta would refuse fails the broadcast at once. `--dry-run` prints the first payload and sends nothing; without it the
+script follows the broadcast until it is done. The same thing over HTTP is `POST /api/broadcasts` with `template`
+and `recipients` or `csv`, then `GET /api/broadcasts/:id` for sent, delivered, read and failed, with Meta's reason for
+each failure, and `POST /api/broadcasts/:id/cancel` to stop it.
+
+Meta's own rules still apply: a broadcast is business-initiated, so only customers who agreed to hear from you should
+be on the list, and Meta may hold back marketing templates to a customer who gets many (error 131049, explained in the
+broadcast's report).
+
+## Forwarding events and metrics
+
+Set `WA_FORWARD_URL` (and, in live mode, `WA_FORWARD_SECRET`) and every message in, delivery status, handoff, resume,
+opt-out, opt-in and finished broadcast is posted there as `{ "event", "at", "data" }`. The header `X-Starter-Event`
+names the event, and `X-Starter-Signature` is `sha256=` and the HMAC-SHA256 of the body with your secret, the same
+scheme Meta uses, so the receiver can check it in three lines. Events go out after the replies, one at a time, with a
+5-second timeout and one retry; a receiver that is down is logged and counted and never delays a customer.
+
+`GET /metrics` answers in Prometheus text format, behind `ADMIN_TOKEN` like the rest of the API: messages received,
+messages sent by kind, send errors by Meta code, delivery statuses, open handoffs, opt-outs, broadcast sends,
+forwarding results and `wa_business_open`.
+
 ## Using it inside your own server
 
 Install it from GitHub in your project (`npm install github:Saferico/whatsapp-cloud-api-starter`), then:

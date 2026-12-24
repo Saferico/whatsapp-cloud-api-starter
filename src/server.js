@@ -2,6 +2,7 @@ import { buildConfig } from './config.js';
 import { loadEnvFile } from './env.js';
 import { createApp } from './app.js';
 import { maskSecret } from './config.js';
+import { isOpen } from './hours.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
@@ -44,6 +45,8 @@ line('phone number id', config.phoneNumberId);
 line('rules', `${app.rules.length} from ${config.rulesPath}`);
 if (onMessage) line('code handler', config.handlerPath);
 line('state', config.stateFile ? `saved to ${config.stateFile}` : 'in memory (set WA_STATE_FILE to keep it across restarts)');
+if (app.rules.businessHours) line('business hours', `${app.rules.businessHours.timezone}, ${isOpen(app.rules.businessHours) ? 'open now' : 'closed now'}`);
+if (config.forwardUrl) line('forwarding to', `${new URL(config.forwardUrl).origin}  (every message, status and handoff)`);
 if (onFlow) line('flow endpoint', `POST ${app.url}${config.flowPath}${config.mode === 'mock' ? '  (try POST /mock/flow)' : ''}`);
 if (config.mode === 'mock') {
   line('mock Graph API', app.state.mockGraphUrl);

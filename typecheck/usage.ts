@@ -27,3 +27,28 @@ const client = new WhatsAppClient({ accessToken: 't', phoneNumberId: '1' });
 void client.sendButtons('15550100001', { text: 'x', buttons: [{ id: 'y', title: 'Yes' }] });
 const hint: string | undefined = explainError(131047, { lang: 'ar' })?.hint;
 void hint;
+
+// 1.5: business hours, handoff, broadcasts, forwarding
+import { isOpen, nextOpening, parseBusinessHours, planBroadcast, createForwarder } from 'whatsapp-cloud-api-starter';
+import type { BroadcastPlan, Handoff } from 'whatsapp-cloud-api-starter';
+
+const hours = parseBusinessHours({ timezone: 'Africa/Cairo', week: { sat: '10:00-22:00' } });
+const openNow: boolean = isOpen(hours, new Date());
+const when: string | undefined = nextOpening(hours)?.ar;
+void openNow; void when;
+
+const askWhere: Reply = { kind: 'location_request', text: 'Where should we deliver?' };
+buildMessage('15550100001', askWhere);
+
+const handOver: OnMessage = (message, { handoff, isOpen: open }) => {
+  if (!open && message.text?.includes('human')) handoff('asked for a person after hours');
+  return undefined;
+};
+void handOver;
+
+const plan: BroadcastPlan = planBroadcast({ template: { name: 'order_update', bodyParams: ['{{name}}'] }, csv: 'to,name\n15550100001,Nour' });
+void plan.skipped.optedOut.length;
+const taken: Handoff = app.handoff('15550100001', 'vip');
+void taken.since; void app.resume('15550100001');
+const forwarder = createForwarder({ url: 'https://example.com/hook', secret: 's' });
+void forwarder.emit('message', { id: 'x' });

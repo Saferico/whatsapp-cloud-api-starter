@@ -32,6 +32,9 @@ export interface Config {
   optOutReply: string;
   optInReply: string;
   mockStatuses: boolean | null;
+  handoffTtlSeconds: number;
+  forwardUrl: string;
+  forwardSecret: string;
   version?: string;
 }
 
@@ -87,6 +90,7 @@ export interface ListReply extends Quotable {
 }
 export interface CtaUrlReply extends Quotable { kind: 'cta_url'; text: string; label: string; url: string; header?: string; footer?: string }
 export interface LocationReply extends Quotable { kind: 'location'; latitude: number; longitude: number; name?: string; address?: string }
+export interface LocationRequestReply extends Quotable { kind: 'location_request'; text: string }
 export interface ReactionReply { kind: 'reaction'; messageId?: string; emoji: string }
 export interface FlowReply extends Quotable {
   kind: 'flow';
@@ -124,7 +128,7 @@ export interface ContactCard {
 export interface ContactsReply extends Quotable { kind: 'contacts'; contacts: ContactCard[] }
 
 export type Reply =
-  | TextReply | TemplateReply | MediaReply | ButtonsReply | ListReply | CtaUrlReply | LocationReply
+  | TextReply | TemplateReply | MediaReply | ButtonsReply | ListReply | CtaUrlReply | LocationReply | LocationRequestReply
   | ReactionReply | FlowReply | ProductReply | ProductListReply | CatalogReply | ContactsReply;
 
 /** The Cloud API JSON for a reply, after every Meta limit was checked. */
@@ -233,11 +237,51 @@ export class WhatsAppClient {
 
 // Rules
 
-export interface Rule { name: string; description: string; enabled: boolean; match: Record<string, unknown>; reply: Record<string, unknown> }
+export interface Rule {
+  name: string;
+  description: string;
+  enabled: boolean;
+  /** After this rule answers, the conversation goes to a person and the bot stays quiet. */
+  handoff: boolean;
+  match: Record<string, unknown> & { hours: 'open' | 'closed' | null };
+  reply: Record<string, unknown>;
+}
+export interface MatchOptions { now?: Date }
+
+// Business hours
+
+export interface BusinessHours { timezone: string; days: Record<'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat', Array<[number, number]>>; closedOn: Set<string> }
+export interface Opening { now: boolean; day?: string; date?: string; time?: string; en: string; ar: string }
+export class HoursError extends Error {}
+export function parseBusinessHours(spec: unknown): BusinessHours | null;
+export function isOpen(hours: BusinessHours | null, now?: Date): boolean;
+export function nextOpening(hours: BusinessHours | null, now?: Date): Opening | null;
+
+// Broadcasts and forwarding
+
+export interface BroadcastTemplate { name: string; language?: string; bodyParams?: string[]; headerParams?: string[]; headerMedia?: MediaHeader; buttons?: TemplateButton[] }
+export interface BroadcastInput { template: BroadcastTemplate; recipients?: Array<{ to: string; [column: string]: string }>; csv?: string; dryRun?: boolean }
+export interface BroadcastPlan {
+  total: number;
+  send: Array<{ to: string; message: TemplateReply }>;
+  skipped: { invalid: string[]; duplicate: string[]; optedOut: string[]; missing: string[] };
+}
+export class BroadcastError extends Error { status: number }
+export function parseCsv(text: string): Array<Record<string, string>>;
+export function normalizeNumber(value: string): string;
+export function planBroadcast(input: BroadcastInput, options?: { isOptedOut?: (waId: string) => boolean }): BroadcastPlan;
+export type ForwardEvent = 'message' | 'status' | 'handoff' | 'resume' | 'opt_out' | 'opt_in' | 'broadcast';
+export function signForward(body: string | Uint8Array, secret: string): string;
+export function createForwarder(options?: { url?: string; secret?: string; fetchImpl?: typeof fetch; timeoutMs?: number; retries?: number; onError?: (event: ForwardEvent, error: unknown) => void }): {
+  enabled: boolean;
+  emit(event: ForwardEvent, data: unknown): Promise<void>;
+  idle(): Promise<void>;
+  readonly counts: { sent: number; failed: number };
+};
 export class RulesError extends Error {}
-export function validateRules(doc: unknown): Rule[];
-export function matchRule(rules: Rule[], message: Partial<InboundMessage>): Rule | null;
-export function buildReply(rule: Rule, message: Partial<InboundMessage>): Record<string, unknown>;
+export function validateRules(doc: unknown): Rule[] & { businessHours: BusinessHours | null };
+export function matchRule(rules: Rule[], message: Partial<InboundMessage>, options?: MatchOptions): Rule | null;
+export function buildReply(rule: Rule, message: Partial<InboundMessage>, options?: MatchOptions): Record<string, unknown>;
 export function sendable(reply: Record<string, unknown>, message: Partial<InboundMessage>): Reply;
 
 // Your code
@@ -250,6 +294,11 @@ export interface MessageContext {
   session: Record<string, unknown>;
   endSession: () => void;
   optedOut: boolean;
+  /** When this message is being handled, and whether business_hours says the shop is open then. */
+  now: Date;
+  isOpen: boolean;
+  /** Hand the conversation to a person after your replies go out: the bot stays quiet until the team resumes it. */
+  handoff: (reason?: string) => void;
   download: () => Promise<{ buffer: Uint8Array; mimeType: string; sha256: string; size: number }>;
   reply: (reply: Reply) => Promise<SendResult>;
 }
@@ -276,16 +325,26 @@ export interface MessageStatus {
   history: Array<{ status: string; at: string }>;
   error?: { code: number | null; title: string; hint: string };
 }
+export interface Handoff {
+  waId: string;
+  since: string;
+  reason: string;
+  unread: number;
+  updatedAt: number;
+  messages: Array<{ at: string; from: 'customer' | 'bot' | 'team'; text: string; messageId?: string }>;
+}
 export interface Store {
   seen: Map<string, number>;
   windows: Map<string, number>;
   optOuts: Map<string, { at: string; keyword: string }>;
   statuses: Map<string, MessageStatus>;
   sessions: Map<string, { data: Record<string, unknown>; updatedAt: number }>;
+  handoffs: Map<string, Handoff>;
+  handoffOf(waId: string): Handoff | null;
   flush(): void;
   touch(): void;
 }
-export function createStore(options?: { path?: string; saveDelayMs?: number; sessionTtlMs?: number }): Store;
+export function createStore(options?: { path?: string; saveDelayMs?: number; sessionTtlMs?: number; handoffTtlMs?: number }): Store;
 
 export interface App {
   config: Config;
@@ -294,13 +353,15 @@ export interface App {
   store: Store;
   /** A node:http style handler, for Express (mounted before any body parser), Fastify with a raw body, or your own server. */
   handle: (req: unknown, res: unknown) => Promise<void>;
-  /** Resolves once every webhook received so far has been answered. */
+  /** Resolves once every webhook received so far has been answered and its events forwarded. */
   idle(): Promise<void>;
+  handoff(waId: string, reason?: string): Handoff;
+  resume(waId: string): boolean;
   start(): Promise<App>;
   stop(): Promise<void>;
   readonly url: string;
 }
-export function createApp(config: Config, options?: { fetchImpl?: typeof fetch; onMessage?: OnMessage | null; onFlow?: OnFlow | null }): Promise<App>;
+export function createApp(config: Config, options?: { fetchImpl?: typeof fetch; onMessage?: OnMessage | null; onFlow?: OnFlow | null; now?: () => Date }): Promise<App>;
 
 export function createFetchHandler(app: App, options?: { basePath?: string }): (request: Request, context?: { waitUntil?: (promise: Promise<unknown>) => void; remoteAddress?: string }) => Promise<Response>;
 
