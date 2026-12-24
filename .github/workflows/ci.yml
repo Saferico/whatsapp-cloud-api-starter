@@ -55,3 +55,9 @@ jobs:
           done
           curl -fsS http://127.0.0.1:3001/health | grep -q '"mode":"mock"'
           docker rm -f wa
+      - name: The docker compose file with TLS is valid
+        if: matrix.node == '22'
+        run: |
+          cp .env.example .env
+          DOMAIN=bot.example.com docker compose config -q
+          docker run --rm -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" -e DOMAIN=bot.example.com caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile

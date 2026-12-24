@@ -4,10 +4,10 @@
 
 **1分で動くところが見られる WhatsApp Cloud API ボット。webhook、署名検証、送信呼び出し、テンプレート1つ、そして JSON ファイルに書いたルール。**
 
-[![version](https://img.shields.io/badge/version-1.5.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.5.0)
+[![version](https://img.shields.io/badge/version-1.6.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.6.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-137%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-147%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
 ![rules](https://img.shields.io/badge/rules-17-2ea44f)
 
@@ -38,7 +38,7 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 | --- | --- |
 | <img src="docs/screenshot-inspector.png" width="460" alt="会話とイベントログが並ぶインスペクター"> | **インスペクター。** `npm run mock` を実行し、顧客として入力します。各メッセージは署名付き webhook として届き、一致したルールがその行に表示され、チャットに表示される返信は Graph 呼び出しが実際に受け取った本文です。最後の行は署名のない本物の webhook で、署名検証に拒否されています。 |
 | <img src="docs/screenshot-template.png" width="300" alt="テンプレート送信時点のイベントログと JSON ペイロード"> | **テンプレートを最初から最後まで。** 「order status」がテンプレートのルールに一致し、アプリが送ったペイロードは `en_US` の `order_update` で、3つの本文パラメータがメッセージとルールから埋められています。 |
-| <img src="docs/screenshot-tests.png" width="460" alt="テスト実行の最後：137件成功"> | **テスト。** `npm test`：ハンドシェイク、署名、パーサー、ルール、Graph クライアント、模擬、そして webhook から返信までの全体経路をカバーする137件。これは実際の実行の最後です。 |
+| <img src="docs/screenshot-tests.png" width="460" alt="テスト実行の最後：147件成功"> | **テスト。** `npm test`：ハンドシェイク、署名、パーサー、ルール、Graph クライアント、模擬、そして webhook から返信までの全体経路をカバーする147件。これは実際の実行の最後です。 |
 | <img src="docs/screenshot-send.png" width="420" alt="npm run send と正確な Graph ペイロードを示すターミナル"> | **送信呼び出し。** 模擬モードの `npm run send` は、アプリが Meta に送る正確なリクエストと、API が返した id を表示します。どこにも送信されません。 |
 
 ## 中身
@@ -73,6 +73,11 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 | 🔗 | **イベントを自分のシステムへ転送** | `WA_FORWARD_URL` に、すべてのメッセージ、配信状況、引き継ぎ、配信停止、完了した一斉送信が JSON で届きます。`WA_FORWARD_SECRET` で `X-Starter-Signature` に署名し、返信の後に、タイムアウトと1回の再試行付きで送るので、遅い CRM が顧客を待たせません。 |
 | 📈 | **メトリクス** | Prometheus 形式の `GET /metrics`：受信数、種類別の送信、Meta コード別の送信エラー、配信状況、進行中の引き継ぎ、配信停止、一斉送信数、転送結果、営業中かどうか。ほかの API と同じく `ADMIN_TOKEN` の後ろにあります。 |
 | 📍 | **位置情報を尋ねる** | `kind: "location_request"` で WhatsApp 純正の「位置情報を送信」ボタンを出せます。同梱の `share-location` ルールが配送見積もりに使い、`location-received` が届いた位置に答えます。 |
+| 📞 | **1つのアプリで複数の番号** | `WA_PHONE_NUMBER_IDS` でビジネスアカウントのほかの番号を追加します。顧客には、その人が書いた番号から返信し、24時間ウィンドウは Meta と同じく番号ごとに数えます。`from` で API 送信や一斉送信の番号を選び、`"business_number"` でルールを営業やサポートなど1つの回線に限れます。 |
+| 🏷️ | **連絡先とタグ** | 書いてきた人はすべて連絡先になります：名前、最初と最後のメッセージ、どの番号か、メッセージ数。ルールの `"tag": "lead"` やコードの `ctx.tag()` でタグを付け、`GET /api/contacts?tag=lead` で一覧（`&format=csv` で表計算用に。数式に見えるセルは無害化）、一斉送信は「過去30日に書いてきた `vip` 全員」のような対象にも送れます。 |
+| 📥 | **チームの受信箱** | `/inbox` は引き継がれた会話を担当する人のページです：誰が待っていて未読がいくつか、会話、返信欄、タグ、「ボットに戻す」。ページ自体はデータを持たず、すべて `ADMIN_TOKEN` 付きの API から取得し、顧客の文字はテキストとしてだけ表示し、HTML としては扱いません。 |
+| 🔄 | **再起動なしで新しいルール** | `POST /api/rules/reload` か `kill -HUP` で `config/rules.json` を読み直し、モックモードではファイルを保存するだけで反映されます。誤りのあるファイルは理由付きで拒否され、使用中のルールが答え続けます。 |
+| 🔐 | **コマンド1つで HTTPS** | `DOMAIN=bot.example.com docker compose up -d` でアプリを Caddy の後ろで動かし、Meta の webhook に必要な証明書を Caddy が取得・更新します。状態ファイルは volume に置きます。CI が compose ファイルと Caddy の設定を検証します。 |
 | ⚙️ | **依存ゼロ** | `node:http`、`node:crypto`、`node:test`。`package.json` の `dependencies` と `devDependencies` は空です。 |
 
 ## 実測値
@@ -81,13 +86,13 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 
 | 項目 | 数値 | 測り方 |
 | --- | --- | --- |
-| テストスイート | **137件、1.92秒** | `npm test`、Node テストランナー自身の計測 |
-| コールドスタートから最初の `200` まで | **177.7 ms**（5回の中央値） | 新しいプロセスで `node src/server.js --mock` を起動し、`/health` を2 msごとに問い合わせ。5回は 159.4、162.6、220.1、183.3、177.7 ms |
-| webhook 受信から返信送信まで | **2.7 ms**（20回の中央値） | localhost 上の署名付き `POST /webhook` を、応答が返るまで計測。返信は模擬 Graph を通ります |
-| ルール照合 | **1メッセージあたり 8.9 µs** | 同梱の17ルールに対して `matchRule` を1000メッセージで1回実行 |
+| テストスイート | **147件、2.57秒** | `npm test`、Node テストランナー自身の計測 |
+| コールドスタートから最初の `200` まで | **216.2 ms**（5回の中央値） | 新しいプロセスで `node src/server.js --mock` を起動し、`/health` を2 msごとに問い合わせ。5回は 216.2、192.6、290.4、187.0、271.5 ms |
+| webhook 受信から返信送信まで | **2.6 ms**（20回の中央値） | localhost 上の署名付き `POST /webhook` を、応答が返るまで計測。返信は模擬 Graph を通ります |
+| ルール照合 | **1メッセージあたり 12.0 µs** | 同梱の17ルールに対して `matchRule` を1000メッセージで1回実行 |
 | ルール数 | **17** | `config/rules.json` から数えた値 |
 | 言語 | **README 7本**、ルールはアラビア語と英語のテキストに一致 | このリポジトリ内のファイル |
-| コード量 | `src/` が **4298行**（JS とインスペクターページ）、テストが2217行 | `cat src/*.js src/*.html \| wc -l` と `cat test/*.js \| wc -l` |
+| コード量 | `src/` が **4672行**（JS とインスペクターページ）、テストが2457行 | `cat src/*.js src/*.html \| wc -l` と `cat test/*.js \| wc -l` |
 | 実行時依存 | **0** | `package.json` に `dependencies` も `devDependencies` もなく、インストール手順もない |
 
 マシン：Intel Xeon 2.30 GHz の4 vCPU、16 GB RAM、Linux 6.18、Node 22.24.0。レイテンシは模擬に対する localhost の数字です。インターネット越しでは Meta までの往復が2〜3桁上回ります。
@@ -111,6 +116,7 @@ flowchart TD
     src_flows_js["flows.js"]
     src_forward_js["forward.js"]
     src_hours_js["hours.js"]
+    src_inbox_html["inbox.html"]
     src_index_js["index.js"]
     src_inspector_html["inspector.html"]
     src_inspector_js["inspector.js"]
@@ -205,7 +211,7 @@ flowchart TD
 
 ## これは何ではないか
 
-- **ボット基盤ではない。** 1プロセス、1番号、1つのルールファイル。マルチテナントの振り分けも、データベースも、開発用インスペクター以外の管理画面もありません。
+- **ボット基盤ではない。** 1つのビジネスアカウントの番号を1プロセスで、ルールファイルは1つ。マルチテナントの振り分けもデータベースもなく、ページはチームの受信箱とインスペクターだけです。
 - **テンプレート管理ではない。** テンプレートを送りますが、作成も承認申請もしません。
 - **メディアの保存場所ではありません。** メディアは求めたときにダウンロードしてあなたのコードに渡します。保存や文字起こしは代わりに行いません。
 - **データベースではない。** `WA_STATE_FILE` は1プロセス用の JSON ファイル1つで、イベントログはメモリ上のままです。ロードバランサーの後ろで複数インスタンスを動かすには、共有ストアを自分で用意する必要があります。
@@ -223,7 +229,8 @@ flowchart TD
 - [x] ライブラリとしての利用、TypeScript の型と Express・Fetch API ルート用のアダプター（1.4）
 - [x] 営業時間、人への引き継ぎ、CSV 一斉送信、イベント転送、メトリクス（1.5）
 - [ ] 複数インスタンス向けの SQLite または Redis ストア
-- [ ] アプリの前で TLS を終端する `docker compose up` の経路
+- [x] アプリの前で TLS を終端する `docker compose up` の経路（1.6）
+- [x] 1つのアプリで複数の番号、連絡先とタグ、チームの受信箱、再起動なしのルール再読み込み（1.6）
 - [x] テキスト照合だけでなく小さな返信メニューから読むルール (1.2)
 
 より詳しいガイド（クイックスタート、実例、FAQ、トラブルシューティング）は [docs/GUIDE.md](docs/GUIDE.md) にあります。
@@ -231,7 +238,7 @@ flowchart TD
 ## コントリビュート
 
 ```bash
-npm test          # 137件、2秒ほど
+npm test          # 147件、2〜3秒
 npm run mock      # アプリとインスペクターが http://127.0.0.1:3000
 npm run bench     # この README の数値を測り直す
 ```

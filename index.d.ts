@@ -11,6 +11,8 @@ export interface Config {
   appSecret: string;
   accessToken: string;
   phoneNumberId: string;
+  /** The default number first, then the rest of WA_PHONE_NUMBER_IDS. */
+  phoneNumberIds: string[];
   graphBaseUrl: string;
   graphVersion: string;
   rulesPath: string;
@@ -214,6 +216,7 @@ type Without<T, K extends string> = Omit<T, 'kind' | K>;
 
 export class WhatsAppClient {
   constructor(options: ClientOptions);
+  readonly phoneNumberId: string;
   readonly messagesUrl: string;
   send(to: string, reply: Reply): Promise<SendResult>;
   sendText(to: string, text: string, options?: { previewUrl?: boolean; replyTo?: string }): Promise<SendResult>;
@@ -243,10 +246,12 @@ export interface Rule {
   enabled: boolean;
   /** After this rule answers, the conversation goes to a person and the bot stays quiet. */
   handoff: boolean;
+  /** Tags this rule puts on the customer when it answers. */
+  tags: string[];
   match: Record<string, unknown> & { hours: 'open' | 'closed' | null };
   reply: Record<string, unknown>;
 }
-export interface MatchOptions { now?: Date }
+export interface MatchOptions { now?: Date; number?: string }
 
 // Business hours
 
@@ -260,7 +265,16 @@ export function nextOpening(hours: BusinessHours | null, now?: Date): Opening | 
 // Broadcasts and forwarding
 
 export interface BroadcastTemplate { name: string; language?: string; bodyParams?: string[]; headerParams?: string[]; headerMedia?: MediaHeader; buttons?: TemplateButton[] }
-export interface BroadcastInput { template: BroadcastTemplate; recipients?: Array<{ to: string; [column: string]: string }>; csv?: string; dryRun?: boolean }
+export interface BroadcastInput {
+  template: BroadcastTemplate;
+  recipients?: Array<{ to: string; [column: string]: string }>;
+  csv?: string;
+  /** Instead of a list: every contact with these tags (all of them) who wrote in the last activeWithinDays days. */
+  audience?: { tag?: string | string[]; activeWithinDays?: number };
+  /** Which of your numbers sends it; the default number when left out. */
+  from?: string;
+  dryRun?: boolean;
+}
 export interface BroadcastPlan {
   total: number;
   send: Array<{ to: string; message: TemplateReply }>;
@@ -286,8 +300,15 @@ export function sendable(reply: Record<string, unknown>, message: Partial<Inboun
 
 // Your code
 
+export interface Contact { waId: string; name: string; firstSeen: string; lastSeen: string; lastNumber: string; messages: number; tags: string[] }
 export interface MessageContext {
+  /** The client for the number this message was sent to. */
   client: WhatsAppClient;
+  /** That number's phone number id. */
+  number: string;
+  contact: Contact;
+  tag: (...tags: Array<string | string[]>) => Contact;
+  untag: (...tags: Array<string | string[]>) => Contact;
   config: Config;
   log: (event: Record<string, unknown>) => unknown;
   /** This customer's session: change it in place and it is kept until WA_SESSION_TTL after their last message. */
@@ -340,6 +361,8 @@ export interface Store {
   statuses: Map<string, MessageStatus>;
   sessions: Map<string, { data: Record<string, unknown>; updatedAt: number }>;
   handoffs: Map<string, Handoff>;
+  contacts: Map<string, Contact>;
+  tagContact(waId: string, change: { add?: string[]; remove?: string[] }): Contact;
   handoffOf(waId: string): Handoff | null;
   flush(): void;
   touch(): void;
@@ -357,6 +380,11 @@ export interface App {
   idle(): Promise<void>;
   handoff(waId: string, reason?: string): Handoff;
   resume(waId: string): boolean;
+  /** Reads the rules file again; a file with a mistake is refused and the rules in use stay. */
+  reloadRules(by?: string): { ok: true; rules: number } | { ok: false; error: string };
+  /** The phone number ids this app answers, the default first. */
+  numbers: string[];
+  clientFor(phoneNumberId: string): WhatsAppClient;
   start(): Promise<App>;
   stop(): Promise<void>;
   readonly url: string;

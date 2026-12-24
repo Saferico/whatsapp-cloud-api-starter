@@ -4,10 +4,10 @@
 
 **Un bot de WhatsApp Cloud API que ves funcionando en un minuto: webhook, comprobación de firma, llamada de envío, una plantilla y reglas en un archivo JSON.**
 
-[![version](https://img.shields.io/badge/version-1.5.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.5.0)
+[![version](https://img.shields.io/badge/version-1.6.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.6.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-137%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-147%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
 ![rules](https://img.shields.io/badge/rules-17-2ea44f)
 
@@ -38,7 +38,7 @@ Abre <http://127.0.0.1:3000> y escribe un mensaje. Node 20 o superior, sin paso 
 | --- | --- |
 | <img src="docs/screenshot-inspector.png" width="460" alt="El inspector con la conversación y el registro de eventos al lado"> | **El inspector.** `npm run mock` y escribe como el cliente. Cada mensaje llega como webhook firmado, la regla que coincidió aparece nombrada en la línea, y la respuesta del chat es el cuerpo que recibió realmente la llamada a Graph. La última línea es un webhook real sin firma, rechazado por la comprobación. |
 | <img src="docs/screenshot-template.png" width="300" alt="El registro en el envío de la plantilla, con su carga JSON"> | **Una plantilla, de principio a fin.** «order status» coincide con la regla de plantilla, y la carga que envió la aplicación es `order_update` en `en_US` con sus tres parámetros de cuerpo rellenados desde el mensaje y la regla. |
-| <img src="docs/screenshot-tests.png" width="460" alt="El final de la ejecución de pruebas: 137 correctas"> | **Las pruebas.** `npm test`: 137 pruebas sobre el handshake, la firma, el analizador, las reglas, el cliente de Graph, el simulador y el camino completo del webhook a la respuesta. Esto es el final de una ejecución real. |
+| <img src="docs/screenshot-tests.png" width="460" alt="El final de la ejecución de pruebas: 147 correctas"> | **Las pruebas.** `npm test`: 147 pruebas sobre el handshake, la firma, el analizador, las reglas, el cliente de Graph, el simulador y el camino completo del webhook a la respuesta. Esto es el final de una ejecución real. |
 | <img src="docs/screenshot-send.png" width="420" alt="Una terminal con npm run send y la carga exacta de Graph"> | **La llamada de envío.** `npm run send` en modo simulado imprime la petición exacta que la aplicación enviaría a Meta y después el id con el que respondió la API. No se envía nada a ningún sitio. |
 
 ## Qué incluye
@@ -73,6 +73,11 @@ Abre <http://127.0.0.1:3000> y escribe un mensaje. Node 20 o superior, sin paso 
 | 🔗 | **Eventos reenviados a tus sistemas** | `WA_FORWARD_URL` recibe cada mensaje, estado de entrega, traspaso, baja y difusión terminada en JSON, firmado en `X-Starter-Signature` con `WA_FORWARD_SECRET`, después de las respuestas, con tiempo límite y un reintento, para que un CRM lento nunca retrase a un cliente. |
 | 📈 | **Métricas** | `GET /metrics` en formato Prometheus: mensajes recibidos, envíos por tipo, errores por código de Meta, estados de entrega, traspasos abiertos, bajas, envíos de difusión, resultados del reenvío y si la tienda está abierta. Detrás de `ADMIN_TOKEN`, como el resto de la API. |
 | 📍 | **Pedir la ubicación** | `kind: "location_request"` muestra el botón "Enviar ubicación" de WhatsApp; la regla incluida `share-location` lo usa para cotizar el envío y `location-received` responde al pin. |
+| 📞 | **Varios números, una app** | `WA_PHONE_NUMBER_IDS` añade los otros números de tu cuenta comercial. Cada cliente recibe respuesta desde el número al que escribió, la ventana de 24 horas se lleva por número como la cuenta Meta, `from` elige el número de un envío por la API o de una difusión, y `"business_number"` limita una regla a una línea, como ventas o soporte. |
+| 🏷️ | **Contactos y etiquetas** | Quien escribe se vuelve un contacto: nombre, primer y último mensaje, qué número, cuántos mensajes. `"tag": "lead"` en una regla o `ctx.tag()` en el código lo etiqueta, `GET /api/contacts?tag=lead` los lista (o `&format=csv` para una hoja de cálculo, con las celdas que parecen fórmulas neutralizadas), y una difusión puede ir a una audiencia como cada `vip` que escribió en los últimos 30 días. |
+| 📥 | **Una bandeja para el equipo** | `/inbox` es una página para quien atiende las conversaciones traspasadas: quién espera y cuántos mensajes sin leer, la conversación, un cuadro de respuesta, etiquetas y "devolver al bot". No guarda datos; todo viene de la API con `ADMIN_TOKEN`, y el texto del cliente se muestra solo como texto, nunca como HTML. |
+| 🔄 | **Reglas nuevas sin reiniciar** | `POST /api/rules/reload` o `kill -HUP` vuelve a leer `config/rules.json`, y en modo simulado basta con guardar el archivo. Un archivo con un error se rechaza con el motivo y las reglas en uso siguen respondiendo. |
+| 🔐 | **HTTPS con un comando** | `DOMAIN=bot.example.com docker compose up -d` ejecuta la app detrás de Caddy, que obtiene y renueva el certificado que necesita el webhook de Meta, con el archivo de estado en un volumen. La CI valida el archivo compose y la configuración de Caddy. |
 | ⚙️ | **Sin dependencias** | `node:http`, `node:crypto`, `node:test`. `package.json` tiene `dependencies` y `devDependencies` vacías. |
 
 ## Números medidos
@@ -81,13 +86,13 @@ Cada número de abajo se midió sobre este árbol, en la máquina indicada bajo 
 
 | Qué | Número | Cómo se midió |
 | --- | --- | --- |
-| Suite de pruebas | **137 pruebas, 1,92 s** | `npm test`, el tiempo del propio ejecutor de pruebas de Node |
-| Arranque en frío hasta el primer `200` | **177,7 ms** (mediana de 5) | `node src/server.js --mock` en un proceso nuevo, consultando `/health` cada 2 ms; las cinco ejecuciones fueron 159,4, 162,6, 220,1, 183,3 y 177,7 ms |
-| Del webhook a la respuesta enviada | **2,7 ms** (mediana de 20) | un `POST /webhook` firmado sobre localhost, medido hasta que vuelve la respuesta, con la respuesta pasando por el simulador de Graph |
-| Coincidencia de reglas | **8,9 µs por mensaje** | `matchRule` sobre las 17 reglas incluidas, 1.000 mensajes, una pasada |
+| Suite de pruebas | **147 pruebas, 2,57 s** | `npm test`, el tiempo del propio ejecutor de pruebas de Node |
+| Arranque en frío hasta el primer `200` | **216,2 ms** (mediana de 5) | `node src/server.js --mock` en un proceso nuevo, consultando `/health` cada 2 ms; las cinco ejecuciones fueron 216,2, 192,6, 290,4, 187,0 y 271,5 ms |
+| Del webhook a la respuesta enviada | **2,6 ms** (mediana de 20) | un `POST /webhook` firmado sobre localhost, medido hasta que vuelve la respuesta, con la respuesta pasando por el simulador de Graph |
+| Coincidencia de reglas | **12,0 µs por mensaje** | `matchRule` sobre las 17 reglas incluidas, 1.000 mensajes, una pasada |
 | Reglas | **17** | contadas en `config/rules.json` |
 | Idiomas | **7** archivos README, y reglas que coinciden con texto árabe e inglés | los archivos de este repositorio |
-| Código | **4.298 líneas** en `src/` (JS y la página del inspector), 2.217 de pruebas | `cat src/*.js src/*.html \| wc -l` y `cat test/*.js \| wc -l` |
+| Código | **4.672 líneas** en `src/` (JS y la página del inspector), 2.457 de pruebas | `cat src/*.js src/*.html \| wc -l` y `cat test/*.js \| wc -l` |
 | Dependencias en ejecución | **0** | `package.json` no tiene `dependencies` ni `devDependencies`; no hay paso de instalación |
 
 Máquina: 4 vCPU Intel Xeon 2.30 GHz, 16 GB de RAM, Linux 6.18, Node 22.24.0. Las cifras de latencia son de localhost contra el simulador: por internet, el viaje de ida y vuelta hasta Meta las supera en dos o tres órdenes de magnitud.
@@ -111,6 +116,7 @@ flowchart TD
     src_flows_js["flows.js"]
     src_forward_js["forward.js"]
     src_hours_js["hours.js"]
+    src_inbox_html["inbox.html"]
     src_index_js["index.js"]
     src_inspector_html["inspector.html"]
     src_inspector_js["inspector.js"]
@@ -205,7 +211,7 @@ Fuera de la ventana de atención al cliente de 24 horas, Meta rechaza el texto l
 
 ## Lo que esto no es
 
-- **No es una plataforma de bots.** Un proceso, un número, un archivo de reglas. Sin enrutado multiinquilino, sin base de datos, sin interfaz de administración más allá del inspector de desarrollo.
+- **No es una plataforma de bots.** Un proceso para los números de una cuenta comercial, un archivo de reglas. Sin enrutado multiinquilino y sin base de datos; la bandeja del equipo y el inspector son las únicas páginas.
 - **No es un gestor de plantillas.** Envía plantillas; no las crea ni las somete a aprobación.
 - **No es un almacén de medios.** Los medios se descargan cuando los pides y se entregan a tu código; no se guarda ni se transcribe nada por ti.
 - **No es una base de datos.** `WA_STATE_FILE` es un archivo JSON para un proceso, y el registro de eventos sigue en memoria. Varias instancias tras un balanceador necesitan un almacén compartido que añadas tú.
@@ -223,7 +229,8 @@ Un elemento marcado está en esta versión, con sus pruebas; uno sin marcar no s
 - [x] Uso como biblioteca, con tipos TypeScript y adaptadores para Express y rutas Fetch API (1.4)
 - [x] Horario comercial, pasar la conversación a una persona, difusiones desde CSV, reenvío de eventos y métricas (1.5)
 - [ ] Un almacén SQLite o Redis para varias instancias de la app
-- [ ] Un camino `docker compose up` que termine TLS delante de la aplicación
+- [x] Un camino `docker compose up` que termine TLS delante de la aplicación (1.6)
+- [x] Varios números en una app, contactos y etiquetas, una bandeja para el equipo y recargar reglas sin reiniciar (1.6)
 - [x] Reglas que lean de un pequeño menú de respuestas y no solo coincidan texto (1.2)
 
 Una guía más larga, con un ejemplo trabajado, preguntas frecuentes y resolución de problemas, está en [docs/GUIDE.md](docs/GUIDE.md).
@@ -231,7 +238,7 @@ Una guía más larga, con un ejemplo trabajado, preguntas frecuentes y resoluci�
 ## Contribuir
 
 ```bash
-npm test          # 137 pruebas, unos dos segundos
+npm test          # 147 pruebas, dos o tres segundos
 npm run mock      # la aplicación y el inspector en http://127.0.0.1:3000
 npm run bench     # volver a medir los números de este archivo
 ```

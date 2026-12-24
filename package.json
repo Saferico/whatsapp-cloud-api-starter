@@ -1,6 +1,6 @@
 {
   "name": "whatsapp-cloud-api-starter",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "A WhatsApp Cloud API starter with no dependencies: signed webhook, text, templates, media, buttons, lists, WhatsApp Flows with the encrypted endpoint, products and orders, contact cards, a rules file, your own code, and a local mock so it runs without a Meta app.",
   "type": "module",
   "main": "./src/index.js",

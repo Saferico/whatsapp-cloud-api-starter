@@ -41,13 +41,14 @@ line('webhook', `GET/POST ${app.url}/webhook`);
 line('verify token', maskSecret(config.verifyToken));
 line('app secret', maskSecret(config.appSecret));
 line('access token', maskSecret(config.accessToken));
-line('phone number id', config.phoneNumberId);
+line(app.numbers.length > 1 ? 'phone number ids' : 'phone number id', app.numbers.length > 1 ? `${app.numbers.join(', ')}  (the first is the default)` : config.phoneNumberId);
 line('rules', `${app.rules.length} from ${config.rulesPath}`);
 if (onMessage) line('code handler', config.handlerPath);
 line('state', config.stateFile ? `saved to ${config.stateFile}` : 'in memory (set WA_STATE_FILE to keep it across restarts)');
 if (app.rules.businessHours) line('business hours', `${app.rules.businessHours.timezone}, ${isOpen(app.rules.businessHours) ? 'open now' : 'closed now'}`);
 if (config.forwardUrl) line('forwarding to', `${new URL(config.forwardUrl).origin}  (every message, status and handoff)`);
 if (onFlow) line('flow endpoint', `POST ${app.url}${config.flowPath}${config.mode === 'mock' ? '  (try POST /mock/flow)' : ''}`);
+line('team inbox', `${app.url}/inbox${config.mode === 'live' ? '  (with ADMIN_TOKEN)' : ''}`);
 if (config.mode === 'mock') {
   line('mock Graph API', app.state.mockGraphUrl);
   line('inspector', app.url);
@@ -56,6 +57,12 @@ if (config.mode === 'mock') {
 } else {
   console.log('\n  Point Meta\'s webhook at a public HTTPS URL that reaches this port, then send a message.\n');
 }
+
+// kill -HUP <pid> reads config/rules.json again; a file with a mistake is refused and the old rules stay.
+process.on('SIGHUP', () => {
+  const result = app.reloadRules('SIGHUP');
+  console.log(result.ok ? `  rules reloaded: ${result.rules}` : `  rules not reloaded: ${result.error}`);
+});
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, async () => {

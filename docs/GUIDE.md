@@ -346,6 +346,53 @@ scheme Meta uses, so the receiver can check it in three lines. Events go out aft
 messages sent by kind, send errors by Meta code, delivery statuses, open handoffs, opt-outs, broadcast sends,
 forwarding results and `wa_business_open`.
 
+## Several numbers
+
+Put the other numbers of the same business account in `WA_PHONE_NUMBER_IDS`, comma-separated; `WA_PHONE_NUMBER_ID`
+stays the default. A message to any of them is answered from that same number, and a message to a number that is not
+listed is logged as ignored. The 24-hour window is kept per number and customer, the way Meta counts it. An API send,
+a team reply or a broadcast goes from the number the customer last wrote to unless `"from"` names another, and a rule
+can be kept to one number with `"business_number": "1234567890"`, for a sales line that answers differently from
+support. In your code, `ctx.number` is the number the message came in on and `ctx.client` sends from it.
+
+## Contacts and tags
+
+Everyone who writes in is kept as a contact: name, first and last message, the number they last wrote to, how many
+messages, and tags. A rule tags them with `"tag": "lead"` (or a list) when it answers; your code calls
+`ctx.tag('wholesale')` or `ctx.untag(...)`; the team adds tags in the inbox or with
+`POST /api/contacts/:number/tags` and `{ "add": [...], "remove": [...] }`. `GET /api/contacts?tag=lead&activeWithinDays=30`
+lists them, `&q=` searches names and numbers, and `&format=csv` downloads a spreadsheet; a cell that starts like a
+formula is written as text, so a customer called "=HYPERLINK(...)" stays a name. A broadcast can take
+`"audience": { "tag": "vip", "activeWithinDays": 30 }` instead of a list, and `{{name}}` and `{{first_name}}` are
+filled in from the contact.
+
+## The team inbox
+
+Open `/inbox`, paste `ADMIN_TOKEN` (not needed in mock mode on your own machine), and the page shows every chat that
+is with a person: who, why, how many messages nobody read, and the last line. Pick one to read the conversation,
+answer, add a tag, or give it back to the bot; "Take chat" takes any number off the bot. The page holds no data; it
+calls the conversation and contact API with your token, and every piece of customer text is set as text, never as
+HTML, because anyone can send you anything.
+
+## Changing rules while it runs
+
+`POST /api/rules/reload` (or `kill -HUP` on the process) reads the rules file again. A file with a mistake is refused
+with the same message start-up would give, and the rules already in use keep answering. In mock mode the file is
+watched, so saving it is enough.
+
+## HTTPS with docker compose
+
+On a server whose DNS name points at it, with ports 80 and 443 open:
+
+```bash
+cp .env.example .env    # WA_MODE=live, the four Meta values, ADMIN_TOKEN
+DOMAIN=bot.example.com docker compose up -d --build
+```
+
+Caddy gets a Let's Encrypt certificate for `DOMAIN`, renews it, and passes requests to the app untouched, so the
+signature check still sees Meta's bytes. The state file lives on a volume and survives a rebuild. Set Meta's callback
+URL to `https://bot.example.com/webhook`.
+
 ## Using it inside your own server
 
 Install it from GitHub in your project (`npm install github:Saferico/whatsapp-cloud-api-starter`), then:
@@ -411,9 +458,9 @@ Outside the 24-hour window that starts with the customer's last message, only ap
 it, free-form text is fine.
 
 **Can I use it with more than one phone number?**
-Not as written. One process is wired to one `WA_PHONE_NUMBER_ID`, and a message sent to any other number on the same
-business account is logged as ignored rather than answered from the wrong number. The phone number id is in the webhook
-payload if you want to route several numbers through one process yourself.
+Yes, the numbers of one business account: list the others in `WA_PHONE_NUMBER_IDS`, and each customer is answered from
+the number they wrote to. A message to a number that is not listed is logged as ignored rather than answered from the
+wrong one. Numbers on different business accounts, with different tokens, need one process each.
 
 **Where do the rules live?**
 `config/rules.json`, or wherever `WA_RULES` points. The file is validated at start-up, so a mistake is a clear error

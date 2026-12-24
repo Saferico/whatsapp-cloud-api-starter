@@ -52,3 +52,17 @@ const taken: Handoff = app.handoff('15550100001', 'vip');
 void taken.since; void app.resume('15550100001');
 const forwarder = createForwarder({ url: 'https://example.com/hook', secret: 's' });
 void forwarder.emit('message', { id: 'x' });
+
+// 1.6: several numbers, contacts and tags, audiences, reloading rules
+const tagging: OnMessage = (message, { tag, number, contact, client: numberClient }) => {
+  if (contact.messages === 1) tag('new');
+  void number; void numberClient.phoneNumberId;
+  return message.text === 'price' ? { kind: 'text', text: 'From 9,500 EGP.' } : undefined;
+};
+void tagging;
+const toVips = planBroadcast({ template: { name: 'order_update' }, audience: { tag: ['vip'], activeWithinDays: 30 }, from: '100000000000002' });
+void toVips;
+const reloaded = app.reloadRules('deploy');
+if (!reloaded.ok) void reloaded.error;
+const numbers: string[] = app.numbers;
+void numbers; void app.clientFor(numbers[0]);

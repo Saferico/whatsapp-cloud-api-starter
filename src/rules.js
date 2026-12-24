@@ -13,9 +13,9 @@ export class RulesError extends Error {
   }
 }
 
-const MATCH_KEYS = ['type', 'contains_any', 'equals_any', 'starts_with', 'regex', 'id_any', 'always', 'hours'];
+const MATCH_KEYS = ['type', 'contains_any', 'equals_any', 'starts_with', 'regex', 'id_any', 'always', 'hours', 'business_number'];
 // Filters narrow a rule down; they are not a reason to match on their own.
-const FILTER_KEYS = ['type', 'hours'];
+const FILTER_KEYS = ['type', 'hours', 'business_number'];
 
 function asArray(value, where) {
   if (value === undefined) return [];
@@ -68,12 +68,18 @@ function normalizeRule(rule, index, seenNames, hours) {
     always: match.always === true,
     case_sensitive: match.case_sensitive === true,
     hours: match.hours ?? null,
+    // Which of your numbers the message was sent to, when one app answers several.
+    business_number: asArray(match.business_number === undefined ? undefined : [].concat(match.business_number), `${where} ("${name}") business_number`),
   };
   if (normalizedMatch.hours !== null) {
     if (!['open', 'closed'].includes(normalizedMatch.hours)) {
       throw new RulesError(`${where} ("${name}") match.hours must be "open" or "closed"`);
     }
     if (!hours) throw new RulesError(`${where} ("${name}") uses match.hours, so the rules file needs a "business_hours" block`);
+  }
+  const tags = rule.tag === undefined ? [] : [].concat(rule.tag);
+  if (!tags.every((tag) => typeof tag === 'string' && /^[\p{L}\p{N}_-]{1,40}$/u.test(tag.trim()))) {
+    throw new RulesError(`${where} ("${name}") tag must be a word or a list of words (letters, digits, - and _), like "lead" or ["lead", "vip"]`);
   }
   if (rule.handoff !== undefined && typeof rule.handoff !== 'boolean') {
     throw new RulesError(`${where} ("${name}") handoff must be true or false`);
@@ -145,6 +151,7 @@ function normalizeRule(rule, index, seenNames, hours) {
     description: typeof rule.description === 'string' ? rule.description : '',
     enabled: rule.enabled !== false,
     handoff: rule.handoff === true,
+    tags: tags.map((tag) => tag.trim().toLowerCase()),
     match: normalizedMatch,
     reply: normalizedReply,
   };
@@ -204,8 +211,9 @@ function startsWithAny(haystack, needles, caseSensitive) {
   return needles.some((needle) => text.startsWith(caseSensitive ? needle : needle.toLowerCase()));
 }
 
-export function ruleMatches(rule, message, { now = new Date() } = {}) {
+export function ruleMatches(rule, message, { now = new Date(), number = '' } = {}) {
   const match = rule.match;
+  if (match.business_number.length && !match.business_number.includes(String(number || message.phoneNumberId || ''))) return false;
   // Business hours are looked at last, and only for a rule that matched otherwise: they cost a clock read.
   const hoursOk = () => match.hours === null || (match.hours === 'open') === isOpen(rule.hours, now);
   // "flow" in a type list means a completed WhatsApp Flow, which Meta sends as an interactive message.

@@ -4,10 +4,10 @@
 
 **一分钟就能看到它跑起来的 WhatsApp Cloud API 机器人：webhook、签名校验、发送调用、一个模板，以及写在 JSON 文件里的规则。**
 
-[![version](https://img.shields.io/badge/version-1.5.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.5.0)
+[![version](https://img.shields.io/badge/version-1.6.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.6.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-137%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-147%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
 ![rules](https://img.shields.io/badge/rules-17-2ea44f)
 
@@ -38,7 +38,7 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 | --- | --- |
 | <img src="docs/screenshot-inspector.png" width="460" alt="检查面板，左侧会话、右侧事件日志"> | **检查面板。** 运行 `npm run mock`，然后以客户身份输入。每条消息都以签名 webhook 到达，命中的规则写在那一行上，聊天里显示的回复就是 Graph 调用实际收到的请求体。最后一行是一个真实的未签名 webhook，被签名校验拒绝。 |
 | <img src="docs/screenshot-template.png" width="300" alt="模板发送时的事件日志与 JSON 请求体"> | **一个模板，从头到尾。** "order status" 命中模板规则，应用发出的请求体是 `order_update`、语言 `en_US`，三个正文参数由消息和规则填入。 |
-| <img src="docs/screenshot-tests.png" width="460" alt="测试运行结尾：137 个通过"> | **测试。** `npm test`：137 个测试，覆盖握手、签名、解析器、规则、Graph 客户端、本地模拟，以及从 webhook 到回复的完整路径。这是真实运行的结尾。 |
+| <img src="docs/screenshot-tests.png" width="460" alt="测试运行结尾：147 个通过"> | **测试。** `npm test`：147 个测试，覆盖握手、签名、解析器、规则、Graph 客户端、本地模拟，以及从 webhook 到回复的完整路径。这是真实运行的结尾。 |
 | <img src="docs/screenshot-send.png" width="420" alt="终端里 npm run send 与精确的 Graph 请求体"> | **发送调用。** 模拟模式下 `npm run send` 打印应用将要发给 Meta 的精确请求，然后打印 API 返回的 id。没有发往任何地方。 |
 
 ## 里面有什么
@@ -73,6 +73,11 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 | 🔗 | **把事件转发给你的系统** | `WA_FORWARD_URL` 以 JSON 接收每条消息、投递状态、转人工、退订和完成的群发，用 `WA_FORWARD_SECRET` 签名在 `X-Starter-Signature` 里，排在回复之后，带超时和一次重试，慢的 CRM 不会耽误客户。 |
 | 📈 | **指标** | `GET /metrics`，Prometheus 格式：收到的消息、按类型的发送、按 Meta 代码的发送错误、投递状态、进行中的转人工、退订、群发数量、转发结果以及店铺是否营业。与其他 API 一样在 `ADMIN_TOKEN` 之后。 |
 | 📍 | **请求客户位置** | `kind: "location_request"` 显示 WhatsApp 自带的“发送位置”按钮；自带的 `share-location` 规则用它报运费，`location-received` 回复收到的位置。 |
+| 📞 | **一个应用，多个号码** | `WA_PHONE_NUMBER_IDS` 加上你商业账户里的其他号码。客户写给哪个号码，就由哪个号码回复；24 小时窗口按号码计算，和 Meta 一致；`from` 为 API 发送或群发选择号码；`"business_number"` 把一条规则限定在一条线上，比如销售或客服。 |
+| 🏷️ | **联系人与标签** | 每个来信的人都成为联系人：名字、第一条和最后一条消息、哪个号码、消息数。规则上的 `"tag": "lead"` 或代码里的 `ctx.tag()` 给他打标签，`GET /api/contacts?tag=lead` 列出他们（或 `&format=csv` 导出表格，像公式的单元格会被转成文本），群发可以发给一个受众，比如最近 30 天来过信的所有 `vip`。 |
+| 📥 | **团队收件箱** | `/inbox` 是给接手转人工对话的人用的页面：谁在等、几条未读、对话内容、回复框、标签和“交还给机器人”。页面本身不含数据，一切都通过带 `ADMIN_TOKEN` 的 API 获取，客户的文字只作为文本显示，绝不作为 HTML。 |
+| 🔄 | **不重启就换规则** | `POST /api/rules/reload` 或 `kill -HUP` 会重新读取 `config/rules.json`，模拟模式下保存文件就够了。有错误的文件会被拒绝并给出原因，正在用的规则继续回复。 |
+| 🔐 | **一条命令上 HTTPS** | `DOMAIN=bot.example.com docker compose up -d` 让应用跑在 Caddy 后面，Caddy 自动申请并续期 Meta webhook 需要的证书，状态文件放在 volume 上。CI 会校验 compose 文件和 Caddy 配置。 |
 | ⚙️ | **零依赖** | `node:http`、`node:crypto`、`node:test`。`package.json` 的 `dependencies` 与 `devDependencies` 都是空的。 |
 
 ## 实测数字
@@ -81,13 +86,13 @@ git clone https://github.com/Saferico/whatsapp-cloud-api-starter.git && cd whats
 
 | 项目 | 数字 | 测量方法 |
 | --- | --- | --- |
-| 测试套件 | **137 个测试，1.92 秒** | `npm test`，Node 测试运行器自己的计时 |
-| 冷启动到第一个 `200` | **177.7 毫秒**（5 次中位数） | 新进程中运行 `node src/server.js --mock`，每 2 毫秒请求 `/health`；五次为 159.4、162.6、220.1、183.3、177.7 |
-| 从收到 webhook 到发出回复 | **2.7 毫秒**（20 次中位数） | 在 localhost 上发一个签名的 `POST /webhook`，计时到响应返回，回复经本地模拟 Graph 发出 |
-| 规则匹配 | **每条约 8.9 微秒** | 对 17 条规则运行 `matchRule`，1000 条消息，一遍 |
+| 测试套件 | **147 个测试，2.57 秒** | `npm test`，Node 测试运行器自己的计时 |
+| 冷启动到第一个 `200` | **216.2 毫秒**（5 次中位数） | 新进程中运行 `node src/server.js --mock`，每 2 毫秒请求 `/health`；五次为 216.2、192.6、290.4、187.0、271.5 |
+| 从收到 webhook 到发出回复 | **2.6 毫秒**（20 次中位数） | 在 localhost 上发一个签名的 `POST /webhook`，计时到响应返回，回复经本地模拟 Graph 发出 |
+| 规则匹配 | **每条约 12.0 微秒** | 对 17 条规则运行 `matchRule`，1000 条消息，一遍 |
 | 规则数 | **17** | 由 `config/rules.json` 数出 |
 | 语言 | **7 份 README**，规则可匹配阿拉伯文与英文文本 | 本仓库中的文件 |
-| 代码量 | **4298 行** `src/`（JS 与检查页面），2217 行测试 | `cat src/*.js src/*.html \| wc -l` 与 `cat test/*.js \| wc -l` |
+| 代码量 | **4672 行** `src/`（JS 与检查页面），2457 行测试 | `cat src/*.js src/*.html \| wc -l` 与 `cat test/*.js \| wc -l` |
 | 运行时依赖 | **0** | `package.json` 无 `dependencies` 也无 `devDependencies`；没有安装步骤 |
 
 机器：4 核 Intel Xeon 2.30 GHz，16 GB 内存，Linux 6.18，Node 22.24.0。延迟是对本地模拟测的 localhost 数字：走公网时，到 Meta 的往返会把它压过两三个数量级。
@@ -111,6 +116,7 @@ flowchart TD
     src_flows_js["flows.js"]
     src_forward_js["forward.js"]
     src_hours_js["hours.js"]
+    src_inbox_html["inbox.html"]
     src_index_js["index.js"]
     src_inspector_html["inspector.html"]
     src_inspector_js["inspector.js"]
@@ -205,7 +211,7 @@ flowchart TD
 
 ## 这个项目不是什么
 
-- **不是机器人平台。** 一个进程、一个号码、一个规则文件。没有多租户路由，没有数据库，除开发用检查面板外没有管理界面。
+- **不是机器人平台。** 一个进程服务一个商业账户的号码，一个规则文件。没有多租户路由，没有数据库；团队收件箱和检查页是仅有的页面。
 - **不是模板管理器。** 它发送模板，不创建也不提交审核。
 - **不是媒体存储。** 媒体按需下载并交给你的代码；不会替你保存或转写任何内容。
 - **不是数据库。** `WA_STATE_FILE` 是一个进程用的一个 JSON 文件，事件日志仍在内存里。负载均衡后面的多个实例需要你自己加一个共享存储。
@@ -223,7 +229,8 @@ flowchart TD
 - [x] 作为库使用，带 TypeScript 类型以及 Express 与 Fetch API 路由的适配器（1.4）
 - [x] 营业时间、转人工、CSV 群发、事件转发与指标（1.5）
 - [ ] 供多个实例使用的 SQLite 或 Redis 存储
-- [ ] 一条 `docker compose up` 路径，在应用前面终止 TLS
+- [x] 一条 `docker compose up` 路径，在应用前面终止 TLS（1.6）
+- [x] 一个应用多个号码、联系人与标签、团队收件箱、不重启重新加载规则（1.6）
 - [x] 规则可以从一个小回复菜单读取，而不只是匹配文本 (1.2)
 
 更长的指南——快速上手、完整示例、常见问题与排错——在 [docs/GUIDE.md](docs/GUIDE.md)。
@@ -231,7 +238,7 @@ flowchart TD
 ## 参与
 
 ```bash
-npm test          # 137 个测试，约两秒
+npm test          # 147 个测试，两到三秒
 npm run mock      # 应用与检查面板在 http://127.0.0.1:3000
 npm run bench     # 重新测本文件里的数字
 ```

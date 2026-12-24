@@ -4,10 +4,10 @@
 
 **A WhatsApp Cloud API bot you can watch working in one minute: webhook, signature check, text, templates, media, buttons and lists, WhatsApp Flows with the encrypted endpoint, products and orders, rules in a JSON file, and your own code when the rules are not enough.**
 
-[![version](https://img.shields.io/badge/version-1.5.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.5.0)
+[![version](https://img.shields.io/badge/version-1.6.0-2ea44f)](https://github.com/Saferico/whatsapp-cloud-api-starter/releases/tag/v1.6.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-137%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-147%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2ea44f)
 ![rules](https://img.shields.io/badge/rules-17-2ea44f)
 
@@ -38,7 +38,7 @@ Open <http://127.0.0.1:3000> and type a message. Node 20 or newer, no `npm insta
 | --- | --- |
 | <img src="docs/screenshot-inspector.png" width="460" alt="The inspector with a conversation and the event log beside it"> | **The inspector.** `npm run mock`, then type as the customer. Each message arrives as a signed webhook, the rule that matched is named on the line, and the reply shown in the chat is the body the Graph call actually received. The last line is a real unsigned webhook, refused by the signature check. |
 | <img src="docs/screenshot-template.png" width="300" alt="The event log at the template send, with its JSON payload"> | **A template, end to end.** "order status" matches the template rule, and the payload the app posted is `order_update` in `en_US` with its three body parameters filled from the message and the rule. |
-| <img src="docs/screenshot-tests.png" width="460" alt="The end of the test run: 137 passing"> | **The tests.** `npm test`: 137 tests over the handshake, the signature, the parser, the rules, every message builder against Meta's limits, media upload and download, retries, the mock, and the full webhook-to-reply path. This is the end of a real run. |
+| <img src="docs/screenshot-tests.png" width="460" alt="The end of the test run: 147 passing"> | **The tests.** `npm test`: 147 tests over the handshake, the signature, the parser, the rules, every message builder against Meta's limits, media upload and download, retries, the mock, and the full webhook-to-reply path. This is the end of a real run. |
 | <img src="docs/screenshot-send.png" width="420" alt="A terminal showing npm run send and the exact Graph payload"> | **The send call.** `npm run send` in mock mode prints the exact request the app would post to Meta, then the id the API answered with. Nothing is sent anywhere. |
 
 ## What is in it
@@ -76,6 +76,11 @@ Open <http://127.0.0.1:3000> and type a message. Node 20 or newer, no `npm insta
 | 🔗 | **Events forwarded to your systems** | `WA_FORWARD_URL` receives every message, delivery status, handoff, opt-out and finished broadcast as JSON, signed as `X-Starter-Signature` with `WA_FORWARD_SECRET`, behind the replies, with a timeout and one retry, so a slow CRM never delays a customer. |
 | 📈 | **Metrics** | `GET /metrics` in Prometheus format: messages in, sends by kind, send errors by Meta code, delivery statuses, open handoffs, opt-outs, broadcast sends, forwarding results and whether the shop is open. Behind `ADMIN_TOKEN`, like the rest of the API. |
 | 📍 | **Asking for a location** | `kind: "location_request"` shows WhatsApp's own "Send location" button; the shipped `share-location` rule uses it for delivery quotes and `location-received` answers the pin. |
+| 📞 | **Several numbers, one app** | `WA_PHONE_NUMBER_IDS` adds the other numbers on your business account. Each customer is answered from the number they wrote to, the 24-hour window is kept per number as Meta counts it, `from` picks the number for an API send or a broadcast, and `"business_number"` keeps a rule to one line, such as sales or support. |
+| 🏷️ | **Contacts and tags** | Everyone who writes in is a contact: name, first and last message, which number, how many messages. `"tag": "lead"` on a rule or `ctx.tag()` in code labels them, `GET /api/contacts?tag=lead` lists them (or `&format=csv` for a spreadsheet, with formula cells made harmless), and a broadcast can go to an audience such as every `vip` who wrote in the last 30 days. |
+| 📥 | **A team inbox** | `/inbox` is a page for the people who take handed-over chats: who is waiting and how many messages are unread, the conversation, a reply box, tags and "give back to the bot". It holds no data itself; everything comes from the API with `ADMIN_TOKEN`, and customer text is shown as text only, never as HTML. |
+| 🔄 | **New rules without a restart** | `POST /api/rules/reload` or `kill -HUP` reads `config/rules.json` again, and in mock mode saving the file is enough. A file with a mistake is refused with the reason and the rules in use keep answering. |
+| 🔐 | **HTTPS in one command** | `DOMAIN=bot.example.com docker compose up -d` runs the app behind Caddy, which gets and renews the certificate Meta's webhook needs, with the state file on a volume. CI validates the compose file and the Caddy config. |
 | ⚙️ | **No dependencies** | `node:http`, `node:crypto`, `node:test`. `package.json` has empty `dependencies` and `devDependencies`. |
 
 ## Measured numbers
@@ -84,13 +89,13 @@ Every number below was measured on this tree, on the machine named under the tab
 
 | What | Number | How it was measured |
 | --- | --- | --- |
-| Test suite | **137 tests, 1.92 s** | `npm test`, the Node test runner's own timing |
-| Cold start to the first `200` | **177.7 ms** (median of 5) | `node src/server.js --mock` in a new process, polled at `/health` every 2 ms; the five runs were 159.4, 162.6, 220.1, 183.3 and 177.7 ms |
-| Webhook in to reply sent | **2.7 ms** (median of 20) | a signed `POST /webhook` over localhost, timed until the reply has gone through the mock Graph API (the `200` to Meta comes before that) |
-| Rule matching | **8.9 µs per message** | `matchRule` over the 17 shipped rules, 1,000 messages, one pass |
+| Test suite | **147 tests, 2.57 s** | `npm test`, the Node test runner's own timing |
+| Cold start to the first `200` | **216.2 ms** (median of 5) | `node src/server.js --mock` in a new process, polled at `/health` every 2 ms; the five runs were 216.2, 192.6, 290.4, 187.0 and 271.5 ms |
+| Webhook in to reply sent | **2.6 ms** (median of 20) | a signed `POST /webhook` over localhost, timed until the reply has gone through the mock Graph API (the `200` to Meta comes before that) |
+| Rule matching | **12.0 µs per message** | `matchRule` over the 17 shipped rules, 1,000 messages, one pass |
 | Rules | **17** | counted from `config/rules.json` |
 | Languages | **7** READMEs, and rules that match Arabic and English text | the files in this repository |
-| Code | **4,298 lines** in `src/` (JS and the inspector page), 2,217 of tests | `cat src/*.js src/*.html \| wc -l` and `cat test/*.js \| wc -l` |
+| Code | **4,672 lines** in `src/` (JS and the inspector page), 2,457 of tests | `cat src/*.js src/*.html \| wc -l` and `cat test/*.js \| wc -l` |
 | Runtime dependencies | **0** | `package.json` has no `dependencies` and no `devDependencies`; there is no install step |
 
 Machine: four vCPUs on an Intel Xeon at 2.30 GHz, 16 GB RAM, Linux 6.18, Node 22.24.0. The latency numbers are localhost numbers against the mock: over the internet, the round trip to Meta dominates them by two or three orders of magnitude.
@@ -114,6 +119,7 @@ flowchart TD
     src_flows_js["flows.js"]
     src_forward_js["forward.js"]
     src_hours_js["hours.js"]
+    src_inbox_html["inbox.html"]
     src_index_js["index.js"]
     src_inspector_html["inspector.html"]
     src_inspector_js["inspector.js"]
@@ -210,7 +216,7 @@ Outside the 24-hour customer service window a free-form text is refused by Meta.
 
 ## What this is not
 
-- **Not a bot platform.** One process, one phone number, one rules file. No multi-tenant routing, no database, no admin UI beyond the dev inspector.
+- **Not a bot platform.** One process for the numbers of one business account, one rules file. No multi-tenant routing and no database; the team inbox and the inspector are the only pages.
 - **Not a template manager.** It sends templates; it does not create or submit them for approval.
 - **Not a media store.** Media is downloaded on request and handed to your code; nothing is stored or transcribed for you.
 - **Not a database.** `WA_STATE_FILE` is one JSON file for one process, and the event log stays in memory. Several instances behind a load balancer need a shared store that you add.
@@ -229,7 +235,8 @@ A ticked item is in this release, with its tests; an unticked one is not claimed
 - [x] Use it as a library, with TypeScript types and adapters for Express and Fetch-API routes (1.4)
 - [x] Business hours, handing a chat to a person, broadcasts from a CSV, event forwarding and metrics (1.5)
 - [ ] A SQLite or Redis store for several instances of the app
-- [ ] A `docker compose up` path that terminates TLS in front of the app
+- [x] A `docker compose up` path that terminates TLS in front of the app (1.6)
+- [x] Several numbers in one app, contacts and tags, a team inbox and reloading rules without a restart (1.6)
 - [x] WhatsApp Flows and product messages (1.3)
 
 A longer guide, with a worked example, the FAQ and troubleshooting, is in [docs/GUIDE.md](docs/GUIDE.md).
@@ -237,7 +244,7 @@ A longer guide, with a worked example, the FAQ and troubleshooting, is in [docs/
 ## Contributing
 
 ```bash
-npm test          # 137 tests, about two seconds
+npm test          # 147 tests, two to three seconds
 npm run mock      # the app and the inspector on http://127.0.0.1:3000
 npm run bench     # re-measure the numbers in this README
 ```

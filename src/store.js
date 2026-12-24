@@ -7,7 +7,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-const LIMITS = { seen: 10000, windows: 10000, optOuts: 100000, statuses: 5000, sessions: 10000, handoffs: 10000 };
+const LIMITS = { seen: 10000, windows: 10000, optOuts: 100000, statuses: 5000, sessions: 10000, handoffs: 10000, contacts: 100000 };
 const NAMES = Object.keys(LIMITS);
 
 // Later statuses never go back: a "delivered" that arrives after "read" is ignored.
@@ -66,9 +66,31 @@ export function createStore({ path = '', saveDelayMs = 200, sessionTtlMs = 24 * 
     touch,
     flush,
 
-    recordSent(messageId, { to, kind }) {
+    recordSent(messageId, { to, kind, from = '' }) {
       if (!messageId) return;
-      put('statuses', messageId, { id: messageId, to, kind, status: 'accepted', at: new Date().toISOString(), history: [] });
+      put('statuses', messageId, { id: messageId, to, kind, ...(from ? { from } : {}), status: 'accepted', at: new Date().toISOString(), history: [] });
+    },
+
+    /**
+     * Who has written to you: their name, when they first and last wrote, which of your
+     * numbers they last wrote to, how many messages, and the tags rules or your team gave them.
+     */
+    seeContact(waId, { name = '', number = '' } = {}) {
+      const now = new Date().toISOString();
+      const current = maps.contacts.get(waId) ?? { waId, name: '', firstSeen: now, messages: 0, tags: [] };
+      put('contacts', waId, { ...current, name: name || current.name, lastSeen: now, lastNumber: number || current.lastNumber || '', messages: current.messages + 1 });
+      return maps.contacts.get(waId);
+    },
+
+    /** Adds and removes tags on a contact; a tag is lowercase letters, digits, - and _, up to 40 characters. */
+    tagContact(waId, { add = [], remove = [] } = {}) {
+      const clean = (list) => [...new Set((Array.isArray(list) ? list : [list]).map((tag) => String(tag).trim().toLowerCase()).filter((tag) => /^[\p{L}\p{N}_-]{1,40}$/u.test(tag)))];
+      const now = new Date().toISOString();
+      const current = maps.contacts.get(waId) ?? { waId, name: '', firstSeen: now, lastSeen: '', lastNumber: '', messages: 0, tags: [] };
+      const drop = new Set(clean(remove));
+      const tags = [...new Set([...current.tags, ...clean(add)])].filter((tag) => !drop.has(tag)).slice(0, 50);
+      put('contacts', waId, { ...current, tags });
+      return maps.contacts.get(waId);
     },
 
     /** Applies a delivery status from the webhook. Unknown ids are kept too: Meta may know messages this process did not send. */

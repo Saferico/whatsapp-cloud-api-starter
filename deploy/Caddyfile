@@ -1,0 +1,10 @@
+# Caddy terminates TLS for DOMAIN and passes everything to the app. The app checks Meta's
+# signature on the raw body itself, so nothing here may rewrite or buffer-transform requests.
+{$DOMAIN} {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy app:3000
+}

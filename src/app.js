@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
-import { readFileSync } from 'node:fs';
+import { readFileSync, watch } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { timingSafeEqual } from 'node:crypto';
 import { checkHandshake, parseWebhook, signBody, verifySignature } from './webhook.js';
 import { buildReply, matchRule, sendable, validateRules } from './rules.js';
@@ -96,7 +97,8 @@ function describeIncoming(message) {
  * to send nothing, or undefined to let the rules answer.
  */
 export async function createApp(config, { fetchImpl = globalThis.fetch, onMessage = null, onFlow = null, now = () => new Date() } = {}) {
-  const rules = validateRules(JSON.parse(readFileSync(config.rulesPath, 'utf8')));
+  // let, not const: POST /api/rules/reload, SIGHUP and (in mock mode) saving the file swap in a new set.
+  let rules = validateRules(JSON.parse(readFileSync(config.rulesPath, 'utf8')));
 
   const store = createStore({
     path: config.stateFile ?? '',
@@ -135,16 +137,34 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     state.mockGraphUrl = mockGraph.url;
   }
 
-  const client = new WhatsAppClient({
-    accessToken: config.accessToken,
-    phoneNumberId: config.phoneNumberId,
-    graphBaseUrl: mockGraph ? mockGraph.url : config.graphBaseUrl,
-    graphVersion: config.graphVersion,
-    fetchImpl,
-    timeoutMs: config.requestTimeoutMs,
-    maxRetries: config.maxRetries ?? 2,
-    maxPerSecond: config.maxSendsPerSecond ?? 0,
-  });
+  // One client per business number: each has its own pacing, because Meta's throughput limit is per number.
+  const numbers = (config.phoneNumberIds?.length ? config.phoneNumberIds : [config.phoneNumberId]).map(String);
+  const clients = new Map(
+    numbers.map((id) => [
+      id,
+      new WhatsAppClient({
+        accessToken: config.accessToken,
+        phoneNumberId: id,
+        graphBaseUrl: mockGraph ? mockGraph.url : config.graphBaseUrl,
+        graphVersion: config.graphVersion,
+        fetchImpl,
+        timeoutMs: config.requestTimeoutMs,
+        maxRetries: config.maxRetries ?? 2,
+        maxPerSecond: config.maxSendsPerSecond ?? 0,
+      }),
+    ])
+  );
+  const primary = String(config.phoneNumberId);
+  const client = clients.get(primary);
+  const clientFor = (id) => clients.get(String(id ?? '')) ?? client;
+  /** The number a customer is answered from: the one they last wrote to, or the default. */
+  const numberFor = (waId) => {
+    const last = store.contacts.get(waId)?.lastNumber;
+    return last && clients.has(last) ? last : primary;
+  };
+  // Meta's 24-hour window is per business number and customer. The default number keeps the plain
+  // customer id as its key, so a state file from 1.5 still reads the same.
+  const windowKey = (number, waId) => (String(number) === primary ? waId : `${number}:${waId}`);
 
   let eventId = 0;
   function log(entry) {
@@ -200,17 +220,17 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     return null;
   }
 
-  async function safeDeliver(to, reply, rule) {
+  async function safeDeliver(to, reply, rule, from) {
     try {
-      await deliver(to, reply, { rule });
+      await deliver(to, reply, { rule, from });
     } catch (error) {
       log({ direction: 'system', kind: 'error', text: `${error.name}: ${error.message}`, rule });
     }
   }
 
-  async function sendCounted(to, reply) {
+  async function sendCounted(to, reply, from = primary) {
     try {
-      const sent = await client.send(to, reply);
+      const sent = await clientFor(from).send(to, reply);
       bump(state.metrics.sentByKind, reply.kind);
       return sent;
     } catch (error) {
@@ -219,10 +239,10 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     }
   }
 
-  async function deliver(to, reply, { rule = null } = {}) {
-    const sent = await sendCounted(to, reply);
-    store.recordSent(sent.messageId, { to, kind: reply.kind });
-    if (config.mode === 'mock' && config.mockStatuses) simulateStatuses(sent.messageId, to);
+  async function deliver(to, reply, { rule = null, from = primary } = {}) {
+    const sent = await sendCounted(to, reply, from);
+    store.recordSent(sent.messageId, { to, kind: reply.kind, from: from === primary ? '' : from });
+    if (config.mode === 'mock' && config.mockStatuses) simulateStatuses(sent.messageId, to, from);
     state.counts.replied += 1;
     log({
       direction: 'out',
@@ -231,6 +251,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
       text: summarize(reply),
       rule: rule ?? undefined,
       messageId: sent.messageId,
+      ...(numbers.length > 1 ? { number: from } : {}),
       detail: outDetail(reply),
     });
     return sent;
@@ -262,12 +283,16 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     }
 
     state.counts.received += 1;
-    state.windows.delete(message.from);
-    state.windows.set(message.from, Date.now());
+    // The number this customer wrote to is the number that answers them.
+    const from = clients.has(String(message.phoneNumberId)) ? String(message.phoneNumberId) : primary;
+    const key = windowKey(from, message.from);
+    state.windows.delete(key);
+    state.windows.set(key, Date.now());
     if (state.windows.size > DEDUPE_MAX) state.windows.delete(state.windows.keys().next().value);
+    const contact = store.seeContact(message.from, { name: message.name, number: from === primary ? '' : from });
     store.touch();
     const handoff = store.handoffOf(message.from);
-    forwarder.emit('message', { ...message, handedOff: Boolean(handoff) });
+    forwarder.emit('message', { ...message, handedOff: Boolean(handoff), tags: contact.tags });
 
     // STOP and START are handled before anything else, so no rule or code can talk over them.
     const keyword = (message.type === 'text' || message.type === 'button' || message.type === 'interactive') ? normalizeKeyword(message.text) : '';
@@ -276,7 +301,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
       state.metrics.optOuts += 1;
       forwarder.emit('opt_out', { waId: message.from, keyword });
       log({ direction: 'in', kind: 'message', from: message.from, name: message.name, text: message.text, type: message.type, messageId: message.id, rule: 'opt-out' });
-      if (config.optOutReply) await safeDeliver(message.from, { kind: 'text', text: config.optOutReply }, 'opt-out');
+      if (config.optOutReply) await safeDeliver(message.from, { kind: 'text', text: config.optOutReply }, 'opt-out', from);
       return;
     }
     if (keyword && config.optInKeywords?.includes(keyword) && store.optOuts.has(message.from)) {
@@ -284,7 +309,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
       state.metrics.optIns += 1;
       forwarder.emit('opt_in', { waId: message.from, keyword });
       log({ direction: 'in', kind: 'message', from: message.from, name: message.name, text: message.text, type: message.type, messageId: message.id, rule: 'opt-in' });
-      if (config.optInReply) await safeDeliver(message.from, { kind: 'text', text: config.optInReply }, 'opt-in');
+      if (config.optInReply) await safeDeliver(message.from, { kind: 'text', text: config.optInReply }, 'opt-in', from);
       return;
     }
 
@@ -297,11 +322,16 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
 
     let handled;
     let handoffReason = null;
+    const numberClient = clientFor(from);
     if (onMessage) {
       const session = store.session(message.from);
       try {
         handled = await onMessage(message, {
-          client,
+          client: numberClient,
+          number: from,
+          contact,
+          tag: (...tags) => store.tagContact(message.from, { add: tags.flat() }),
+          untag: (...tags) => store.tagContact(message.from, { remove: tags.flat() }),
           config,
           log,
           session,
@@ -316,9 +346,9 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
           },
           download: () => {
             if (!message.media) throw new ValidationError('this message carries no media');
-            return client.downloadMedia(message.media.id);
+            return numberClient.downloadMedia(message.media.id);
           },
-          reply: (reply) => deliver(message.from, reply, { rule: 'code' }),
+          reply: (reply) => deliver(message.from, reply, { rule: 'code', from }),
         });
       } catch (error) {
         // Your code threw: log it and let the rules answer, so the customer still hears back.
@@ -329,8 +359,9 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     }
 
     const at = now();
-    const rule = handled === undefined ? matchRule(rules, message, { now: at }) : null;
+    const rule = handled === undefined ? matchRule(rules, message, { now: at, number: from }) : null;
     if (rule?.handoff) handoffReason = rule.name;
+    if (rule?.tags?.length) store.tagContact(message.from, { add: rule.tags });
     log({
       direction: 'in',
       kind: 'message',
@@ -340,6 +371,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
       type: message.type,
       messageId: message.id,
       rule: handled === undefined ? (rule?.name ?? null) : 'code',
+      ...(numbers.length > 1 ? { number: from } : {}),
       detail: message.media ? { media: message.media } : message.replyId ? { replyId: message.replyId } : null,
     });
 
@@ -367,7 +399,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
 
     if (config.markRead) {
       try {
-        await client.markRead(message.id, { typing: true });
+        await numberClient.markRead(message.id, { typing: true });
       } catch (error) {
         log({ direction: 'system', kind: 'error', text: `mark as read failed: ${error.message}` });
       }
@@ -375,7 +407,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
 
     for (const reply of replies) {
       try {
-        await deliver(message.from, reply, { rule: rule?.name ?? 'code' });
+        await deliver(message.from, reply, { rule: rule?.name ?? 'code', from });
       } catch (error) {
         log({
           direction: 'system',
@@ -428,7 +460,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     const parsed = parseWebhook(payload);
     // A WhatsApp Business Account can hold several numbers, and Meta sends all of them
     // to the same webhook. Only answer messages that were sent to this app's number.
-    const foreign = (item) => item.phoneNumberId && String(item.phoneNumberId) !== String(config.phoneNumberId);
+    const foreign = (item) => item.phoneNumberId && !clients.has(String(item.phoneNumberId));
     const messages = parsed.messages.filter((message) => !foreign(message));
     const statuses = parsed.statuses;
     for (const message of parsed.messages.filter(foreign)) {
@@ -488,8 +520,8 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
   // The app only knows the 24-hour window of people who wrote to it (since it started, or
   // since WA_STATE_FILE was created). When it knows the window is closed, it says so
   // instead of letting Meta refuse the send.
-  function windowClosed(to, message) {
-    const last = state.windows.get(to);
+  function windowClosed(to, message, from = primary) {
+    const last = state.windows.get(windowKey(from, to));
     if (message && FREE_FORM.has(message.kind) && last && Date.now() - last > WINDOW_MS) {
       return `the 24-hour window with ${to} closed at ${new Date(last + WINDOW_MS).toISOString()}: send an approved template instead`;
     }
@@ -518,7 +550,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     if (!authorize(req, res)) return undefined;
     if (!waId && req.method === 'GET') {
       const open = [...store.handoffs.keys()].map((id) => store.handoffOf(id)).filter(Boolean);
-      return json(res, 200, { ok: true, conversations: open.map(({ waId: id, since, reason, unread, messages }) => ({ waId: id, since, reason, unread, last: messages.at(-1) ?? null })) });
+      return json(res, 200, { ok: true, conversations: open.map(({ waId: id, since, reason, unread, messages }) => ({ waId: id, name: store.contacts.get(id)?.name ?? '', tags: store.contacts.get(id)?.tags ?? [], since, reason, unread, last: messages.at(-1) ?? null })) });
     }
     if (!WA_ID.test(waId ?? '')) return json(res, 400, { ok: false, error: 'the number must be 6 to 15 digits' });
     if (req.method === 'GET' && !action) {
@@ -533,7 +565,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
       const resumed = resumeBot(waId, 'api');
       if (resumed && typeof input.text === 'string' && input.text.trim()) {
         try {
-          await deliver(waId, { kind: 'text', text: input.text }, { rule: 'resume' });
+          await deliver(waId, { kind: 'text', text: input.text }, { rule: 'resume', from: numberFor(waId) });
         } catch (error) {
           return sendError(res, error);
         }
@@ -542,10 +574,11 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     }
     if (action === 'reply') {
       const message = input.message ?? { kind: 'text', text: input.text };
-      const closed = windowClosed(waId, message);
+      const from = numberFor(waId);
+      const closed = windowClosed(waId, message, from);
       if (closed) return json(res, 409, { ok: false, error: closed });
       try {
-        const sent = await deliver(waId, message, { rule: 'team' });
+        const sent = await deliver(waId, message, { rule: 'team', from });
         if (!store.handoffOf(waId)) startHandoff(waId, 'the team replied');
         store.noteHandoff(waId, { from: 'team', text: summarize(message), messageId: sent.messageId }, { fromTeam: true });
         return json(res, 200, { ok: true, messageId: sent.messageId });
@@ -599,8 +632,20 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     if (id) return json(res, 404, { ok: false, error: 'no such broadcast action' });
 
     let plan;
+    let broadcastFrom = primary;
     try {
       const input = await readJson(req);
+      if (input.from !== undefined && !clients.has(String(input.from))) {
+        throw new BroadcastError(`from must be one of this app's phone number ids: ${numbers.join(', ')}`);
+      }
+      // An audience instead of a list: everyone with these tags who wrote in recently, with their name as a value.
+      if (input.audience && !input.recipients && input.csv === undefined) {
+        const audience = input.audience;
+        const chosen = selectContacts({ tag: audience.tag ?? audience.tags ?? '', activeWithinDays: Number(audience.activeWithinDays ?? 0) || 0 });
+        if (!chosen.length) throw new BroadcastError('nobody in the contacts matches that audience');
+        input.recipients = chosen.map((contact) => ({ to: contact.waId, name: contact.name || contact.waId, first_name: (contact.name || contact.waId).split(/\s+/)[0] }));
+      }
+      broadcastFrom = input.from !== undefined ? String(input.from) : primary;
       plan = planBroadcast(input, { isOptedOut: (to) => store.optOuts.has(to) });
       // Every message is built once before the first one goes, so a bad template fails the whole broadcast, not message 1,200.
       for (const item of plan.send) buildMessage(item.to, item.message);
@@ -644,7 +689,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
           continue;
         }
         try {
-          const sent = await deliver(item.to, item.message, { rule: `broadcast ${job.id}` });
+          const sent = await deliver(item.to, item.message, { rule: `broadcast ${job.id}`, from: broadcastFrom });
           job.messageIds.push(sent.messageId);
           state.metrics.broadcastSends += 1;
         } catch (error) {
@@ -677,6 +722,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     metric('wa_handoffs_open', 'Conversations a person has right now.', 'gauge', [['', [...store.handoffs.keys()].filter((id) => store.handoffOf(id)).length]]);
     metric('wa_opt_outs_total', 'STOP messages received.', 'counter', [['', state.metrics.optOuts]]);
     metric('wa_opted_out', 'Numbers currently opted out.', 'gauge', [['', store.optOuts.size]]);
+    metric('wa_contacts', 'Customers who have written to the app.', 'gauge', [['', store.contacts.size]]);
     metric('wa_broadcast_messages_total', 'Template messages sent by broadcasts.', 'counter', [['', state.metrics.broadcastSends]]);
     metric('wa_forwarded_events_total', 'Events posted to WA_FORWARD_URL, by result.', 'counter', [[label('result', 'ok'), forwarder.counts.sent], [label('result', 'failed'), forwarder.counts.failed]]);
     if (rules.businessHours) metric('wa_business_open', '1 while business_hours says the shop is open.', 'gauge', [['', isOpen(rules.businessHours, now()) ? 1 : 0]]);
@@ -710,14 +756,19 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
       return json(res, 409, { ok: false, error: `${input.to} opted out with "${optedOut.keyword}" on ${optedOut.at}; they have to send START before you message them first again` });
     }
 
-    const closed = windowClosed(input.to, message);
+    // "from" picks one of your numbers; without it the customer hears from the number they last wrote to.
+    if (input.from !== undefined && !clients.has(String(input.from))) {
+      return json(res, 400, { ok: false, error: `from must be one of this app's phone number ids: ${numbers.join(', ')}` });
+    }
+    const from = input.from !== undefined ? String(input.from) : numberFor(input.to);
+    const closed = windowClosed(input.to, message, from);
     if (closed) return json(res, 409, { ok: false, error: closed });
 
     try {
-      const sent = await sendCounted(input.to, message);
-      store.recordSent(sent.messageId, { to: input.to, kind: message.kind });
-      if (config.mode === 'mock' && config.mockStatuses) simulateStatuses(sent.messageId, input.to);
-      log({ direction: 'out', kind: 'api', to: input.to, text: summarize(message), messageId: sent.messageId, detail: outDetail(message) });
+      const sent = await sendCounted(input.to, message, from);
+      store.recordSent(sent.messageId, { to: input.to, kind: message.kind, from: from === primary ? '' : from });
+      if (config.mode === 'mock' && config.mockStatuses) simulateStatuses(sent.messageId, input.to, from);
+      log({ direction: 'out', kind: 'api', to: input.to, text: summarize(message), messageId: sent.messageId, ...(numbers.length > 1 ? { number: from } : {}), detail: outDetail(message) });
       return json(res, 200, { ok: true, messageId: sent.messageId });
     } catch (error) {
       log({ direction: 'system', kind: 'error', text: `${error.name}: ${error.message}`, detail: error.body ?? null });
@@ -778,6 +829,9 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
       return json(res, 400, { ok: false, error: 'body is not valid JSON' });
     }
     const from = String(input.from ?? '15550100001');
+    // "to" plays a message sent to another of your numbers, when WA_PHONE_NUMBER_IDS lists more than one.
+    const toNumber = String(input.to ?? primary);
+    if (!clients.has(toNumber)) return json(res, 400, { ok: false, error: `to must be one of this app's phone number ids: ${numbers.join(', ')}` });
     const replyId = input.replyId === undefined ? '' : String(input.replyId);
     if (!/^\d{6,15}$/.test(from)) return json(res, 400, { ok: false, error: 'from must be 6 to 15 digits' });
     const text = String(input.text ?? '');
@@ -797,7 +851,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
               field: 'messages',
               value: {
                 messaging_product: 'whatsapp',
-                metadata: { display_phone_number: '15550100000', phone_number_id: config.phoneNumberId },
+                metadata: { display_phone_number: '15550100000', phone_number_id: toNumber },
                 contacts: [{ profile: { name }, wa_id: from }],
                 messages: [
                   {
@@ -915,12 +969,12 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     return { status: response.status, answer };
   }
 
-  function statusPayload(messageId, recipient, status, error) {
+  function statusPayload(messageId, recipient, status, error, from = primary) {
     return {
       object: 'whatsapp_business_account',
       entry: [{ id: 'mock-waba', changes: [{ field: 'messages', value: {
         messaging_product: 'whatsapp',
-        metadata: { display_phone_number: '15550100000', phone_number_id: config.phoneNumberId },
+        metadata: { display_phone_number: '15550100000', phone_number_id: from },
         statuses: [{ id: messageId, status, timestamp: String(Math.floor(Date.now() / 1000)), recipient_id: recipient, ...(error ? { errors: [error] } : {}) }],
       } }] }],
     };
@@ -928,12 +982,12 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
 
   // In mock mode, Meta's "sent", "delivered" and "read" come back as real signed status webhooks.
   const timers = new Set();
-  function simulateStatuses(messageId, to) {
+  function simulateStatuses(messageId, to, from = primary) {
     if (!messageId) return;
     ['sent', 'delivered', 'read'].forEach((status, index) => {
       const timer = setTimeout(() => {
         timers.delete(timer);
-        postSignedWebhook(statusPayload(messageId, to, status)).catch(() => {});
+        postSignedWebhook(statusPayload(messageId, to, status, null, from)).catch(() => {});
       }, 250 * (index + 1));
       timer.unref?.();
       timers.add(timer);
@@ -954,11 +1008,93 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     const code = Number(input.code ?? 131047);
     const known = explainError(code);
     const error = status === 'failed' ? { code, title: known?.title ?? 'Failed', error_data: { details: known?.hint ?? '' } } : null;
-    const response = await postSignedWebhook(statusPayload(messageId, record.to, status, error));
+    const response = await postSignedWebhook(statusPayload(messageId, record.to, status, error, record.from || primary));
     return json(res, response.status, { ok: true, status: store.statuses.get(messageId) });
   }
 
-  const inspector = inspectorPage({ config, rules });
+  let inspector = inspectorPage({ config, rules });
+  const inboxHtml = readFileSync(fileURLToPath(new URL('./inbox.html', import.meta.url)), 'utf8');
+
+  /** Reads the rules file again. A file with a mistake is refused and the rules in use stay as they are. */
+  function reloadRules(by = 'api') {
+    try {
+      const next = validateRules(JSON.parse(readFileSync(config.rulesPath, 'utf8')));
+      rules = next;
+      inspector = inspectorPage({ config, rules });
+      log({ direction: 'system', kind: 'rules', text: `rules reloaded (${by}): ${rules.length} from ${config.rulesPath}` });
+      return { ok: true, rules: rules.length };
+    } catch (error) {
+      log({ direction: 'system', kind: 'error', text: `rules not reloaded (${by}), the ones in use stay: ${error.message}` });
+      return { ok: false, error: error.message };
+    }
+  }
+
+  // In mock mode, saving the rules file is enough: the next message uses the new rules.
+  let watcher = null;
+  if (config.mode === 'mock' && config.watchRules !== false) {
+    let pending = null;
+    try {
+      watcher = watch(config.rulesPath, () => {
+        clearTimeout(pending);
+        pending = setTimeout(() => reloadRules('file saved'), 150);
+        pending.unref?.();
+      });
+      watcher.unref?.();
+    } catch {
+      watcher = null;
+    }
+  }
+
+  function contactView(contact) {
+    return { ...contact, optedOut: store.optOuts.has(contact.waId), handedOff: Boolean(store.handoffOf(contact.waId)) };
+  }
+
+  /** Everyone who wrote in, filtered by tag, by name or number, or by how recently they wrote; JSON or CSV. */
+  function selectContacts({ tag = '', q = '', activeWithinDays = 0 } = {}) {
+    const tags = [].concat(tag).flatMap((value) => String(value).split(',')).map((value) => value.trim().toLowerCase()).filter(Boolean);
+    const since = activeWithinDays > 0 ? Date.now() - activeWithinDays * 24 * 60 * 60 * 1000 : 0;
+    const needle = String(q).trim().toLowerCase();
+    return [...store.contacts.values()].filter(
+      (contact) =>
+        (!tags.length || tags.every((value) => contact.tags.includes(value))) &&
+        (!since || Date.parse(contact.lastSeen) >= since) &&
+        (!needle || contact.waId.includes(needle) || contact.name.toLowerCase().includes(needle))
+    );
+  }
+
+  const csvCell = (value) => {
+    const text = String(value ?? '');
+    // A cell that starts with = + - or @ is a formula to a spreadsheet; the quote keeps it text.
+    const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+    return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  };
+
+  async function handleContacts(req, res, url, waId, action) {
+    if (!authorize(req, res)) return undefined;
+    if (!waId) {
+      const list = selectContacts({ tag: url.searchParams.get('tag') ?? '', q: url.searchParams.get('q') ?? '', activeWithinDays: Number(url.searchParams.get('activeWithinDays') ?? 0) || 0 });
+      if (url.searchParams.get('format') === 'csv') {
+        const header = ['to', 'name', 'tags', 'first_seen', 'last_seen', 'messages', 'opted_out'];
+        const rows = list.map((c) => [c.waId, c.name, c.tags.join(' '), c.firstSeen, c.lastSeen, c.messages, store.optOuts.has(c.waId) ? 'yes' : 'no'].map(csvCell).join(','));
+        const text = `${[header.join(','), ...rows].join('\n')}\n`;
+        res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="contacts.csv"', 'Cache-Control': 'no-store' });
+        return res.end(text);
+      }
+      const limit = Math.min(Number(url.searchParams.get('limit') ?? 200) || 200, 5000);
+      return json(res, 200, { ok: true, total: list.length, contacts: list.slice(-limit).reverse().map(contactView) });
+    }
+    if (!WA_ID.test(waId)) return json(res, 400, { ok: false, error: 'the number must be 6 to 15 digits' });
+    if (req.method === 'GET' && !action) {
+      const contact = store.contacts.get(waId);
+      return contact ? json(res, 200, { ok: true, contact: contactView(contact) }) : json(res, 404, { ok: false, error: `${waId} has not written to this app` });
+    }
+    if (req.method === 'POST' && action === 'tags') {
+      const input = await readJson(req);
+      const contact = store.tagContact(waId, { add: input.add ?? [], remove: input.remove ?? [] });
+      return json(res, 200, { ok: true, contact: contactView(contact) });
+    }
+    return json(res, 404, { ok: false, error: 'no such contact action' });
+  }
 
   const listener = async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host ?? 'localhost'}`);
@@ -1027,6 +1163,30 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
         return await handleBroadcasts(req, res, broadcast[1], broadcast[2]);
       }
 
+      const contactRoute = url.pathname.match(/^\/api\/contacts(?:\/([^/]+))?(?:\/(tags))?$/);
+      if (contactRoute && (req.method === 'GET' || (req.method === 'POST' && contactRoute[2]))) {
+        return await handleContacts(req, res, url, contactRoute[1], contactRoute[2]);
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/rules/reload') {
+        if (!authorize(req, res)) return undefined;
+        const result = reloadRules('api');
+        return json(res, result.ok ? 200 : 400, result);
+      }
+
+      // The team inbox: a page with no data in it; everything it shows comes from the API above, with the admin token.
+      if (req.method === 'GET' && url.pathname === '/inbox') {
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+          'X-Content-Type-Options': 'nosniff',
+          'X-Frame-Options': 'DENY',
+          'Referrer-Policy': 'no-referrer',
+          'Cache-Control': 'no-store',
+        });
+        return res.end(inboxHtml.replace('{{MODE}}', config.mode));
+      }
+
       if (req.method === 'GET' && url.pathname === '/metrics') {
         if (!authorize(req, res)) return undefined;
         const text = metricsText();
@@ -1088,7 +1248,12 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
 
   return {
     config,
-    rules,
+    get rules() {
+      return rules;
+    },
+    reloadRules,
+    numbers,
+    clientFor,
     state,
     server,
     client,
@@ -1120,6 +1285,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
       await queue;
       await forwarder.idle();
       store.flush();
+      watcher?.close();
       await new Promise((resolve) => server.close(resolve));
       if (mockGraph) await mockGraph.close();
     },

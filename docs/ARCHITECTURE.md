@@ -14,6 +14,7 @@ flowchart TD
     src_flows_js["flows.js"]
     src_forward_js["forward.js"]
     src_hours_js["hours.js"]
+    src_inbox_html["inbox.html"]
     src_index_js["index.js"]
     src_inspector_html["inspector.html"]
     src_inspector_js["inspector.js"]
@@ -95,22 +96,23 @@ flowchart TD
 | File | Lines | Imports from this repository |
 | --- | ---: | --- |
 | `src/adapters.js` | 70 | — |
-| `src/app.js` | 1131 | `src/adapters.js`<br>`src/broadcast.js`<br>`src/errors.js`<br>`src/flows.js`<br>`src/forward.js`<br>`src/hours.js`<br>`src/inspector.js`<br>`src/messages.js`<br>`src/mock-graph.js`<br>`src/rules.js`<br>`src/store.js`<br>`src/webhook.js`<br>`src/whatsapp.js` |
+| `src/app.js` | 1297 | `src/adapters.js`<br>`src/broadcast.js`<br>`src/errors.js`<br>`src/flows.js`<br>`src/forward.js`<br>`src/hours.js`<br>`src/inspector.js`<br>`src/messages.js`<br>`src/mock-graph.js`<br>`src/rules.js`<br>`src/store.js`<br>`src/webhook.js`<br>`src/whatsapp.js` |
 | `src/broadcast.js` | 132 | — |
-| `src/config.js` | 163 | `src/env.js`<br>`src/whatsapp.js` |
+| `src/config.js` | 172 | `src/env.js`<br>`src/whatsapp.js` |
 | `src/env.js` | 35 | — |
 | `src/errors.js` | 68 | — |
 | `src/flows.js` | 158 | — |
 | `src/forward.js` | 62 | — |
 | `src/hours.js` | 135 | — |
+| `src/inbox.html` | 162 | — |
 | `src/index.js` | 41 | `src/adapters.js`<br>`src/app.js`<br>`src/broadcast.js`<br>`src/config.js`<br>`src/env.js`<br>`src/errors.js`<br>`src/flows.js`<br>`src/forward.js`<br>`src/hours.js`<br>`src/messages.js`<br>`src/mock-graph.js`<br>`src/rules.js`<br>`src/store.js`<br>`src/webhook.js`<br>`src/whatsapp.js` |
 | `src/inspector.html` | 387 | — |
 | `src/inspector.js` | 32 | — |
 | `src/messages.js` | 575 | — |
 | `src/mock-graph.js` | 255 | — |
-| `src/rules.js` | 305 | `src/hours.js`<br>`src/messages.js` |
-| `src/server.js` | 65 | `src/app.js`<br>`src/config.js`<br>`src/env.js`<br>`src/hours.js` |
-| `src/store.js` | 157 | — |
+| `src/rules.js` | 313 | `src/hours.js`<br>`src/messages.js` |
+| `src/server.js` | 72 | `src/app.js`<br>`src/config.js`<br>`src/env.js`<br>`src/hours.js` |
+| `src/store.js` | 179 | — |
 | `src/webhook.js` | 195 | — |
 | `src/whatsapp.js` | 332 | `src/errors.js`<br>`src/messages.js` |
 | `scripts/bench.mjs` | 110 | `src/app.js`<br>`src/config.js`<br>`src/rules.js`<br>`src/webhook.js` |
@@ -119,4 +121,4 @@ flowchart TD
 | `scripts/send-template.mjs` | 60 | `src/config.js`<br>`src/env.js`<br>`src/mock-graph.js`<br>`src/whatsapp.js` |
 | `scripts/send.mjs` | 56 | `src/config.js`<br>`src/env.js`<br>`src/mock-graph.js`<br>`src/whatsapp.js` |
 
-4668 lines across 24 modules, 56 imports between them, and no dependency outside Node's standard library.
+5042 lines across 25 modules, 56 imports between them, and no dependency outside Node's standard library.

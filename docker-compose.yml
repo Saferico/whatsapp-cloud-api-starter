@@ -1,0 +1,42 @@
+# The app behind Caddy, which gets and renews a Let's Encrypt certificate by itself, so Meta has
+# the public HTTPS URL it insists on. On a server whose DNS name points at it:
+#
+#   cp .env.example .env        # fill in WA_MODE=live and your four Meta values, and ADMIN_TOKEN
+#   DOMAIN=bot.example.com docker compose up -d --build
+#
+# Then set Meta's callback URL to https://bot.example.com/webhook. Ports 80 and 443 must be open:
+# Caddy answers Let's Encrypt's check on 80 and redirects everything else to 443.
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3000"
+      WA_STATE_FILE: /app/data/state.json
+    volumes:
+      - state:/app/data
+    expose:
+      - "3000"
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    depends_on:
+      - app
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN to the host name Meta will call, like bot.example.com}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+
+volumes:
+  state: {}
+  caddy_data: {}
+  caddy_config: {}

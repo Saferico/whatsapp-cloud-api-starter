@@ -149,7 +149,8 @@
         "label": "Open the shop",
         "url": "https://example.com/shop?section={{reply_id}}",
         "quote": true
-      }
+      },
+      "tag": "lead"
     },
     {
       "name": "share-location",
@@ -171,7 +172,8 @@
       "reply": {
         "kind": "location_request",
         "text": "Send us your location and we will tell you the delivery fee and the day. / ابعتلنا موقعك ونقولك سعر التوصيل والمعاد."
-      }
+      },
+      "tag": "lead"
     },
     {
       "name": "store-location",
@@ -393,7 +395,8 @@
         "kind": "text",
         "text": "Thanks {{first_name}}, we have your order: {{order_items}} items, {{order_total}}. We will confirm delivery within the hour.",
         "quote": true
-      }
+      },
+      "tag": "customer"
     },
     {
       "name": "flow-done",

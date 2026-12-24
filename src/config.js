@@ -111,6 +111,14 @@ export function buildConfig(env = process.env, { mode } = {}) {
     throw new ConfigError('WA_PHONE_NUMBER_ID must be the numeric id from WhatsApp > API setup, not the display number');
   }
 
+  // More numbers on the same business account: WA_PHONE_NUMBER_IDS lists the others, and each
+  // customer is answered from the number they wrote to. WA_PHONE_NUMBER_ID stays the default.
+  const extraNumbers = (env.WA_PHONE_NUMBER_IDS ?? '').split(',').map((id) => id.trim()).filter(Boolean);
+  for (const id of extraNumbers) {
+    if (!/^\d{1,20}$/.test(id)) throw new ConfigError(`WA_PHONE_NUMBER_IDS must be numeric phone number ids separated by commas, got "${id}"`);
+  }
+  const phoneNumberIds = [...new Set([env.WA_PHONE_NUMBER_ID, ...extraNumbers])];
+
   return {
     mode: chosen,
     host: env.HOST || '127.0.0.1',
@@ -119,6 +127,7 @@ export function buildConfig(env = process.env, { mode } = {}) {
     appSecret: env.WA_APP_SECRET,
     accessToken: env.WA_ACCESS_TOKEN,
     phoneNumberId: env.WA_PHONE_NUMBER_ID,
+    phoneNumberIds,
     graphBaseUrl,
     graphVersion,
     rulesPath: env.WA_RULES || 'config/rules.json',

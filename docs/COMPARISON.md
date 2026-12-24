@@ -16,7 +16,7 @@ linked under **Sources**. Nothing here is a claim about their internals.
 | Webhook handshake and signature check, already written | **Yes**, with tests | You write it | You configure a callback URL | Not applicable | Not applicable |
 | Send call and template example, already written | **Yes**, both | Examples in the docs | Yes, through the Messaging API | Free-form sends only, no templates | Free-form sends only, no templates |
 | Rules engine in the repo | **Yes**, `config/rules.json` | No | No, you build it or use Studio | No | No |
-| Tests in the repo | **137** | Not applicable | Not applicable | Their own suite covers their library, not your bot | Their own suite covers their library, not your bot |
+| Tests in the repo | **147** | Not applicable | Not applicable | Their own suite covers their library, not your bot | Their own suite covers their library, not your bot |
 | Who hosts it | You do | Meta | Twilio | You do | You do |
 | Cost | Free, MIT | Per Meta's pricing | Per Twilio's pricing plus Meta's | Free library | Free library |
 
@@ -28,7 +28,7 @@ on GitHub returns first, checked on 22 December 2026.
 | | **whatsapp-cloud-api-starter** | whatsapp-api-js [5] | Meta's Node.js SDK [6] | fbsamples/whatsapp-api-examples [7] |
 |---|---|---|---|---|
 | What it is | A runnable bot: server, webhook, rules, mock, inspector | A TypeScript library you build a bot on | Meta's own client library | Meta's sample code |
-| Status | Maintained, v1.5 | Maintained, pushed 22 December 2026 | **Archived on 7 June 2023, read-only** | Maintained, pushed July 2026 |
+| Status | Maintained, v1.6 | Maintained, pushed 22 December 2026 | **Archived on 7 June 2023, read-only** | Maintained, pushed July 2026 |
 | Install step | **None**, clone and run | `npm install` | `npm install` | Per example |
 | Runs end to end with no Meta app | **Yes**, local mock of the Graph API | No | No | No |
 | Signature check on the raw body | **Yes**, constant time, tested | Yes, when you pass the header and the app secret | Not described in its npm page | Varies by example |
@@ -47,6 +47,10 @@ on GitHub returns first, checked on 22 December 2026.
 | Template broadcast to a list | **Yes**, from CSV or JSON, skipping STOP, repeats and bad numbers, with delivery totals | No | No | A separate sample |
 | Events to your CRM or helpdesk | **Yes**, signed JSON to `WA_FORWARD_URL` | Your code | Your code | No |
 | Prometheus metrics | **Yes**, `GET /metrics` | No | No | No |
+| Several business numbers in one process | **Yes**, each customer answered from the number they wrote to, windows per number | Yes, you pass the number on each call | Yes, per call | Per example |
+| Contacts with tags, CSV export, broadcast to a tag | **Yes** | No | No | No |
+| A page for the team to answer handed-over chats | **Yes**, `/inbox` | No | No | No |
+| HTTPS for the webhook in one command | **Yes**, `docker compose` with Caddy | No | No | No |
 | State that survives a restart | **Yes**, one JSON file (`WA_STATE_FILE`) | Not applicable, it is a library | Not applicable | No |
 | Embed in an existing server | **Yes**: `app.handle` for Express and `node:http`, `createFetchHandler` for Fetch-API routes | Yes, it is a library | Yes | No |
 | TypeScript types | **Hand-written** `index.d.ts`, compiled in CI | **Yes, written in TypeScript** | Yes | No |
@@ -69,8 +73,9 @@ log; if all you want is a typed client for the Graph API, whatsapp-api-js is the
   updates it.
 - **It does not store media.** Inbound media can be downloaded and handed to your code, but nothing is kept or
   transcribed for you. The BSPs keep a media history; here that is your code's job.
-- **It is single-process.** One phone number, one rules file, and state in one JSON file at most (`WA_STATE_FILE`);
-  the event log stays in memory. There is no database, no queue and no way to share state between several instances.
+- **It is single-process.** The numbers of one business account, one rules file, and state in one JSON file at most
+  (`WA_STATE_FILE`); the event log stays in memory. There is no database, no queue and no way to share state between
+  several instances, and the team inbox is a page for a small team, not a helpdesk with assignment and SLAs.
 - **It is not for an unofficial number.** If what you want is to automate a personal WhatsApp account, this is the
   wrong tool: the Cloud API needs a WhatsApp Business account and a phone number registered to it.
 - **No affiliation.** This project is not affiliated with, endorsed by or connected to Meta or WhatsApp, and it is not

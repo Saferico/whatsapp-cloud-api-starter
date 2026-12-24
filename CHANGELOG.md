@@ -2,6 +2,26 @@
 
 Every version below is on `main`, with the tests that cover it. The README's version badge points at the tag.
 
+## 1.6
+
+For a small team running more than one line: several numbers, who the customers are, a page to answer from, and a
+real HTTPS deployment.
+
+- **Several numbers:** `WA_PHONE_NUMBER_IDS` adds the other numbers of the business account. Each customer is
+  answered from the number they wrote to, the 24-hour window is kept per number, `from` picks the number for API sends
+  and broadcasts, and `"business_number"` keeps a rule to one number. `ctx.number` and `ctx.client` follow the message.
+- **Contacts and tags:** every customer is kept with name, first and last message, number and message count.
+  `"tag"` on rules, `ctx.tag()` / `ctx.untag()`, `GET /api/contacts` with tag, search and recency filters, CSV export
+  with formula cells written as text, `POST /api/contacts/:number/tags`, and broadcasts to an `audience` by tag.
+- **Team inbox:** `/inbox`, a page with no data of its own behind a strict Content-Security-Policy: waiting chats with
+  unread counts, the conversation, reply, tags, take a chat and give it back to the bot.
+- **Reloading rules:** `POST /api/rules/reload`, `SIGHUP`, and in mock mode saving the file. A bad file is refused and
+  the rules in use stay.
+- **docker compose with HTTPS:** the app behind Caddy with automatic certificates and the state on a volume; CI
+  validates the compose file and the Caddyfile. The image makes `/app/data` writable for the `node` user.
+- The shipped rules tag `lead` and `customer`.
+- 17 shipped rules, 147 tests, still zero dependencies.
+
 ## 1.5
 
 The day-to-day work of a shop on WhatsApp: hours, people, lists and the systems around the bot.

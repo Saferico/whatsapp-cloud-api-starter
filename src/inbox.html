@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Team inbox · WhatsApp Cloud API starter</title>
+<style>
+  :root { --bg: #0e1116; --panel: #151a21; --panel-2: #10141a; --line: #222a35; --text: #e6edf3; --muted: #8b98a8; --green: #25d366; --amber: #ffd98a; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel-2); }
+  header b { font-weight: 600; }
+  header .grow { flex: 1; }
+  input, button { font: inherit; color: var(--text); background: #0b0f15; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+  button { background: #17202b; cursor: pointer; }
+  button.primary { background: #0f3d26; border-color: #1d6b43; }
+  main { flex: 1; display: grid; grid-template-columns: 320px 1fr; min-height: 0; }
+  aside { border-right: 1px solid var(--line); overflow-y: auto; background: var(--panel); }
+  .item { padding: 10px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .item:hover, .item.on { background: #1b222c; }
+  .item .top { display: flex; justify-content: space-between; gap: 8px; }
+  .item .last { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .unread { background: var(--green); color: #04210f; border-radius: 10px; padding: 0 7px; font-size: 12px; font-weight: 700; }
+  .tag { display: inline-block; font: 11px/1.6 var(--mono); color: #9fd3ff; background: #12263a; border-radius: 6px; padding: 0 6px; margin-right: 4px; }
+  section { display: flex; flex-direction: column; min-height: 0; }
+  .head { padding: 10px 16px; border-bottom: 1px solid var(--line); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .head .who { flex: 1; }
+  .thread { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+  .msg { max-width: 70%; padding: 8px 11px; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg.customer { align-self: flex-start; background: #1e2631; }
+  .msg.bot { align-self: flex-end; background: #16303f; }
+  .msg.team { align-self: flex-end; background: #0f3d26; }
+  .msg small { display: block; color: var(--muted); font: 11px/1.5 var(--mono); margin-top: 3px; }
+  form.reply { display: flex; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); }
+  form.reply input { flex: 1; }
+  .empty { color: var(--muted); padding: 24px; }
+  .note { color: var(--amber); font-size: 12.5px; }
+  .error { color: #ff9b8a; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; } aside { max-height: 35vh; } }
+</style>
+</head>
+<body>
+<header>
+  <b>Team inbox</b>
+  <span class="note" id="mode-note"></span>
+  <span class="grow"></span>
+  <input id="token" type="password" placeholder="ADMIN_TOKEN" autocomplete="off" aria-label="Admin token">
+  <input id="take-number" placeholder="Take a chat: 15551234567" inputmode="numeric" aria-label="Number to take">
+  <button id="take">Take chat</button>
+</header>
+<main>
+  <aside id="list"><div class="empty">Loading…</div></aside>
+  <section>
+    <div class="head" id="head" hidden>
+      <div class="who"><b id="who-name"></b> <span id="who-number" class="last"></span><div id="who-tags"></div></div>
+      <input id="tag-input" placeholder="add a tag" aria-label="Tag to add">
+      <button id="tag-add">Tag</button>
+      <button id="resume">Give back to the bot</button>
+    </div>
+    <div class="thread" id="thread"><div class="empty">Pick a chat on the left. Chats come here when a rule hands them over, when your code calls ctx.handoff(), or when you take one.</div></div>
+    <form class="reply" id="reply" hidden>
+      <input id="reply-text" placeholder="Reply as the team…" autocomplete="off" aria-label="Reply">
+      <button class="primary" type="submit">Send</button>
+    </form>
+    <div class="error" id="error" style="padding: 0 16px 10px"></div>
+  </section>
+</main>
+<script>
+  // Everything on this page comes from the API with the admin token. Customer text is only ever set
+  // with textContent, never as HTML, because anyone can send you any text.
+  const MODE = '{{MODE}}';
+  const tokenBox = document.getElementById('token');
+  tokenBox.value = sessionStorage.getItem('wa-admin-token') || '';
+  tokenBox.addEventListener('change', () => { sessionStorage.setItem('wa-admin-token', tokenBox.value); refresh(); });
+  document.getElementById('mode-note').textContent = MODE === 'mock' ? 'mock mode: no token needed on this machine' : '';
+  let current = null;
+
+  async function api(method, path, body) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (tokenBox.value) headers.Authorization = 'Bearer ' + tokenBox.value;
+    const response = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+    const answer = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(answer.error || ('the app answered ' + response.status));
+    return answer;
+  }
+  const el = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; };
+  const showError = (error) => { document.getElementById('error').textContent = error ? String(error.message || error) : ''; };
+  const time = (iso) => new Date(iso).toLocaleString([], { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' });
+
+  async function refresh() {
+    try {
+      const { conversations } = await api('GET', '/api/conversations');
+      const list = document.getElementById('list');
+      list.replaceChildren();
+      if (!conversations.length) list.append(el('div', 'empty', 'Nobody is waiting for a person.'));
+      for (const chat of conversations) {
+        const item = el('div', 'item' + (chat.waId === current ? ' on' : ''));
+        const top = el('div', 'top');
+        top.append(el('b', '', chat.name || chat.waId));
+        if (chat.unread) top.append(el('span', 'unread', String(chat.unread)));
+        item.append(top, el('div', 'last', (chat.last ? chat.last.text : '') + ' · ' + chat.reason));
+        for (const tag of chat.tags || []) item.append(el('span', 'tag', tag));
+        item.addEventListener('click', () => open(chat.waId));
+        list.append(item);
+      }
+      if (current) await open(current, true);
+      showError('');
+    } catch (error) {
+      showError(error);
+    }
+  }
+
+  async function open(waId, quiet) {
+    current = waId;
+    const [{ conversation, handedOff }, contactAnswer] = await Promise.all([
+      api('GET', '/api/conversations/' + waId),
+      api('GET', '/api/contacts/' + waId).catch(() => ({ contact: null })),
+    ]);
+    const contact = contactAnswer.contact;
+    document.getElementById('head').hidden = false;
+    document.getElementById('reply').hidden = false;
+    document.getElementById('who-name').textContent = (contact && contact.name) || waId;
+    document.getElementById('who-number').textContent = '+' + waId + (handedOff ? '' : ' · the bot is answering');
+    const tags = document.getElementById('who-tags');
+    tags.replaceChildren(...((contact && contact.tags) || []).map((tag) => el('span', 'tag', tag)));
+    const thread = document.getElementById('thread');
+    const nearBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 40;
+    thread.replaceChildren();
+    for (const line of (conversation && conversation.messages) || []) {
+      const msg = el('div', 'msg ' + line.from, line.text);
+      msg.append(el('small', '', (line.from === 'team' ? 'team' : line.from) + ' · ' + time(line.at)));
+      thread.append(msg);
+    }
+    if (!quiet || nearBottom) thread.scrollTop = thread.scrollHeight;
+  }
+
+  document.getElementById('reply').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const box = document.getElementById('reply-text');
+    if (!current || !box.value.trim()) return;
+    try { await api('POST', '/api/conversations/' + current + '/reply', { text: box.value.trim() }); box.value = ''; await refresh(); } catch (error) { showError(error); }
+  });
+  document.getElementById('resume').addEventListener('click', async () => {
+    if (!current) return;
+    try { await api('POST', '/api/conversations/' + current + '/resume', {}); current = null; document.getElementById('head').hidden = true; document.getElementById('reply').hidden = true; document.getElementById('thread').replaceChildren(el('div', 'empty', 'Given back to the bot.')); await refresh(); } catch (error) { showError(error); }
+  });
+  document.getElementById('tag-add').addEventListener('click', async () => {
+    const box = document.getElementById('tag-input');
+    if (!current || !box.value.trim()) return;
+    try { await api('POST', '/api/contacts/' + current + '/tags', { add: [box.value.trim()] }); box.value = ''; await open(current, true); } catch (error) { showError(error); }
+  });
+  document.getElementById('take').addEventListener('click', async () => {
+    const number = document.getElementById('take-number').value.replace(/[^\d]/g, '');
+    if (!number) return;
+    try { await api('POST', '/api/conversations/' + number + '/handoff', { reason: 'taken from the inbox' }); await refresh(); await open(number); } catch (error) { showError(error); }
+  });
+  refresh();
+  setInterval(refresh, 3000);
+</script>
+</body>
+</html>
