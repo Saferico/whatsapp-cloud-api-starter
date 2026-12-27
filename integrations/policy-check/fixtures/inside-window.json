@@ -1,0 +1,21 @@
+{
+  "name": "inside-window",
+  "story": "A webhook backlog is delivered late. The customer's newest message is 20 hours old, so the bot's free-form replies are still inside the 24-hour window.",
+  "customer": { "wa_id": "15550100001", "name": "Nour" },
+  "conversation": [
+    { "minutes_before_now": 1800, "text": "hi" },
+    { "minutes_before_now": 1200, "text": "menu" }
+  ],
+  "expect": {
+    "exit": 0,
+    "traffic": {
+      "messages_in": 2,
+      "messages_out": 2,
+      "free_form_out": 2,
+      "window_violations": 0,
+      "window_unknown": 0
+    },
+    "rules_triggered": [],
+    "critical": 0
+  }
+}

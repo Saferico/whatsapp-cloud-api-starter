@@ -1,0 +1,50 @@
+name: policy-check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  policy-check:
+    runs-on: ubuntu-latest
+    env:
+      # The checker is cloned at this commit and never patched. Bump it on purpose.
+      WAPC_SHA: 1048c39f41184c981e94e23937070673c607955b
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Get the checker, unmodified, at the pinned commit
+        run: |
+          set -euo pipefail
+          git clone --quiet https://github.com/Saferico/whatsapp-policy-checker .wapc/whatsapp-policy-checker
+          git -C .wapc/whatsapp-policy-checker checkout --quiet "$WAPC_SHA"
+          test "$(git -C .wapc/whatsapp-policy-checker rev-parse HEAD)" = "$WAPC_SHA"
+          echo "WAPC_DIR=$PWD/.wapc/whatsapp-policy-checker" >> "$GITHUB_ENV"
+      - name: A reply inside the 24-hour window is allowed
+        run: |
+          node integrations/policy-check/run.mjs \
+            --fixture integrations/policy-check/fixtures/inside-window.json \
+            --log "$RUNNER_TEMP/inside-window.jsonl"
+      - name: A reply outside the 24-hour window is rejected
+        run: |
+          node integrations/policy-check/run.mjs \
+            --fixture integrations/policy-check/fixtures/outside-window.json \
+            --log "$RUNNER_TEMP/outside-window.jsonl"
+      - name: The checker passed on its own, not on a patch
+        run: |
+          set -euo pipefail
+          git -C "$WAPC_DIR" diff --exit-code
+          test -z "$(git -C "$WAPC_DIR" status --porcelain)"
+      - name: Keep the logs the checker read
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: policy-check-logs
+          path: ${{ runner.temp }}/*.jsonl
+          if-no-files-found: warn

@@ -96,7 +96,7 @@ flowchart TD
 | File | Lines | Imports from this repository |
 | --- | ---: | --- |
 | `src/adapters.js` | 70 | — |
-| `src/app.js` | 1297 | `src/adapters.js`<br>`src/broadcast.js`<br>`src/errors.js`<br>`src/flows.js`<br>`src/forward.js`<br>`src/hours.js`<br>`src/inspector.js`<br>`src/messages.js`<br>`src/mock-graph.js`<br>`src/rules.js`<br>`src/store.js`<br>`src/webhook.js`<br>`src/whatsapp.js` |
+| `src/app.js` | 1306 | `src/adapters.js`<br>`src/broadcast.js`<br>`src/errors.js`<br>`src/flows.js`<br>`src/forward.js`<br>`src/hours.js`<br>`src/inspector.js`<br>`src/messages.js`<br>`src/mock-graph.js`<br>`src/rules.js`<br>`src/store.js`<br>`src/webhook.js`<br>`src/whatsapp.js` |
 | `src/broadcast.js` | 132 | — |
 | `src/config.js` | 172 | `src/env.js`<br>`src/whatsapp.js` |
 | `src/env.js` | 35 | — |
@@ -121,4 +121,4 @@ flowchart TD
 | `scripts/send-template.mjs` | 60 | `src/config.js`<br>`src/env.js`<br>`src/mock-graph.js`<br>`src/whatsapp.js` |
 | `scripts/send.mjs` | 56 | `src/config.js`<br>`src/env.js`<br>`src/mock-graph.js`<br>`src/whatsapp.js` |
 
-5042 lines across 25 modules, 56 imports between them, and no dependency outside Node's standard library.
+5051 lines across 25 modules, 56 imports between them, and no dependency outside Node's standard library.

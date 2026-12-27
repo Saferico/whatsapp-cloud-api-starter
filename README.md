@@ -81,6 +81,7 @@ Open <http://127.0.0.1:3000> and type a message. Node 20 or newer, no `npm insta
 | 📥 | **A team inbox** | `/inbox` is a page for the people who take handed-over chats: who is waiting and how many messages are unread, the conversation, a reply box, tags and "give back to the bot". It holds no data itself; everything comes from the API with `ADMIN_TOKEN`, and customer text is shown as text only, never as HTML. |
 | 🔄 | **New rules without a restart** | `POST /api/rules/reload` or `kill -HUP` reads `config/rules.json` again, and in mock mode saving the file is enough. A file with a mistake is refused with the reason and the rules in use keep answering. |
 | 🔐 | **HTTPS in one command** | `DOMAIN=bot.example.com docker compose up -d` runs the app behind Caddy, which gets and renews the certificate Meta's webhook needs, with the state file on a volume. CI validates the compose file and the Caddy config. |
+| 🧷 | **Checked against Meta's policy, in CI** | `integrations/policy-check/` replays two fake conversations through the mock and writes the traffic log [wa-policy-check](https://github.com/Saferico/whatsapp-policy-checker) reads, so a CI job proves a reply inside the 24-hour window passes and a reply outside it is flagged. The checker runs unmodified, at a pinned commit. |
 | ⚙️ | **No dependencies** | `node:http`, `node:crypto`, `node:test`. `package.json` has empty `dependencies` and `devDependencies`. |
 
 ## Measured numbers
@@ -89,13 +90,13 @@ Every number below was measured on this tree, on the machine named under the tab
 
 | What | Number | How it was measured |
 | --- | --- | --- |
-| Test suite | **147 tests, 2.57 s** | `npm test`, the Node test runner's own timing |
+| Test suite | **149 tests, 2.57 s** | `npm test`, the Node test runner's own timing |
 | Cold start to the first `200` | **216.2 ms** (median of 5) | `node src/server.js --mock` in a new process, polled at `/health` every 2 ms; the five runs were 216.2, 192.6, 290.4, 187.0 and 271.5 ms |
 | Webhook in to reply sent | **2.6 ms** (median of 20) | a signed `POST /webhook` over localhost, timed until the reply has gone through the mock Graph API (the `200` to Meta comes before that) |
 | Rule matching | **12.0 µs per message** | `matchRule` over the 17 shipped rules, 1,000 messages, one pass |
 | Rules | **17** | counted from `config/rules.json` |
 | Languages | **7** READMEs, and rules that match Arabic and English text | the files in this repository |
-| Code | **4,672 lines** in `src/` (JS and the inspector page), 2,457 of tests | `cat src/*.js src/*.html \| wc -l` and `cat test/*.js \| wc -l` |
+| Code | **4,681 lines** in `src/` (JS and the inspector page), 2,503 of tests | `cat src/*.js src/*.html \| wc -l` and `cat test/*.js \| wc -l` |
 | Runtime dependencies | **0** | `package.json` has no `dependencies` and no `devDependencies`; there is no install step |
 
 Machine: four vCPUs on an Intel Xeon at 2.30 GHz, 16 GB RAM, Linux 6.18, Node 22.24.0. The latency numbers are localhost numbers against the mock: over the internet, the round trip to Meta dominates them by two or three orders of magnitude.
