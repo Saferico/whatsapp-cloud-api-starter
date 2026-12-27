@@ -1,0 +1,20 @@
+{
+  "name": "outside-window",
+  "story": "One message, stamped 30 hours ago, reaches the bot late. The bot answers it free-form, which is a send outside the 24-hour window.",
+  "customer": { "wa_id": "15550100002", "name": "Omar" },
+  "conversation": [
+    { "minutes_before_now": 1800, "text": "hi" }
+  ],
+  "expect": {
+    "exit": 1,
+    "traffic": {
+      "messages_in": 1,
+      "messages_out": 1,
+      "free_form_out": 1,
+      "window_violations": 1,
+      "window_unknown": 0
+    },
+    "rules_triggered": ["traffic_window_violation"],
+    "critical": 1
+  }
+}

@@ -167,6 +167,7 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
   const windowKey = (number, waId) => (String(number) === primary ? waId : `${number}:${waId}`);
 
   let eventId = 0;
+  let mockInboundSeq = 0;
   function log(entry) {
     eventId += 1;
     const event = { seq: eventId, at: new Date().toISOString(), ...entry };
@@ -837,6 +838,14 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
     const text = String(input.text ?? '');
     const name = String(input.name ?? 'Nour');
     const type = String(input.type ?? 'text');
+    // Meta stamps every message, and a webhook that arrives late still carries the
+    // original time, so the mock takes one too: epoch seconds or an ISO 8601 string.
+    // Without it the message is stamped now.
+    let at = Date.now();
+    if (input.ts !== undefined && input.ts !== null) {
+      at = typeof input.ts === 'number' ? input.ts * 1000 : Date.parse(String(input.ts));
+      if (!Number.isFinite(at)) return json(res, 400, { ok: false, error: 'ts must be epoch seconds or an ISO 8601 date' });
+    }
     if (!['text', 'interactive', 'location', 'image', 'audio', 'video', 'document', 'sticker', 'flow', 'order', 'contacts'].includes(type)) {
       return json(res, 400, { ok: false, error: `the mock cannot send a "${type}" message` });
     }
@@ -856,8 +865,8 @@ export async function createApp(config, { fetchImpl = globalThis.fetch, onMessag
                 messages: [
                   {
                     from,
-                    id: `wamid.mockin.${Date.now()}`,
-                    timestamp: String(Math.floor(Date.now() / 1000)),
+                    id: `wamid.mockin.${at}.${(mockInboundSeq += 1)}`,
+                    timestamp: String(Math.floor(at / 1000)),
                     type: type === 'flow' ? 'interactive' : type,
                     ...(await mockBody(type, { text, replyId, kind: input.replyKind, response: input.response, caption: input.caption === undefined ? '' : String(input.caption).slice(0, 1024) })),
                   },
